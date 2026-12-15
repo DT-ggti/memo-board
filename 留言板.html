@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>留言板</title>
+<style>
+:root{color-scheme:dark;--bg:#151515;--panel:#232323;--ink:#f3f3f1;--dim:#a9a9a4;--red:#ff3b30;--line:#3d3d3d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+main{max-width:980px;margin:0 auto;padding:12px 16px 48px}
+header{display:flex;align-items:baseline;gap:12px;padding:6px 0 12px}
+h1{font-size:22px;margin:0}
+header span{color:var(--dim);font-size:14px}
+h2{font-size:17px;margin:30px 0 8px}
+button{font:inherit;font-weight:600;min-height:48px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button:focus-visible,textarea:focus-visible{outline:2px solid #fff;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.hint{color:var(--dim);font-size:14px;margin:8px 0}
+.warn{color:#ffb4ae;font-size:15px;margin:8px 0}
+[hidden]{display:none!important}
+#drop{border:2px dashed var(--line);border-radius:16px;padding:clamp(32px,9vw,80px) 20px;text-align:center}
+#drop.over{border-color:var(--red);background:#2a1a19}
+#drop .big{font-size:clamp(24px,5vw,34px);font-weight:700;margin:0 0 18px}
+#drop .row{justify-content:center}
+#stage{display:flex;justify-content:center;background:#000;border-radius:12px;overflow:hidden}
+canvas{display:block;max-width:100%;max-height:62dvh;width:auto;height:auto;touch-action:none;cursor:crosshair}
+#bars{margin-top:12px;display:grid;gap:10px}
+#bars p{margin:0}
+#pos{font-variant-numeric:tabular-nums;font-weight:700;min-width:3.6em;text-align:center}
+#micbox{background:var(--panel);border-radius:10px;padding:4px 14px}
+#micbox summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+#micbox .row{margin:4px 0 10px}
+select{font:inherit;font-size:16px;min-height:48px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:#1c1c1c;color:var(--ink);max-width:100%;flex:1 1 220px}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:15px;margin:6px 0}.chk input{width:20px;height:20px;margin-top:2px;flex:none}
+.vu{width:90px;height:10px;border-radius:5px;background:#333;overflow:hidden;flex:none}.vu i{display:block;height:100%;width:0;background:#34c759;transition:width .08s}
+#clock{font-variant-numeric:tabular-nums;font-size:20px;font-weight:700;min-width:3.2em}
+#dot.off{animation:none;background:#888}
+#dot{width:12px;height:12px;border-radius:50%;background:var(--red);animation:b 1s infinite}
+@keyframes b{50%{opacity:.25}}
+video,#sum{display:block;max-width:100%;max-height:64dvh;border-radius:12px;background:#000;margin:0 auto 12px}
+.seg{display:grid;grid-template-columns:48px minmax(0,1fr);gap:8px;align-items:start;margin:6px 0}
+.seg time{color:var(--dim);font-size:14px;padding-top:11px;font-variant-numeric:tabular-nums}
+textarea{font:inherit;font-size:16px;width:100%;min-height:44px;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:#1c1c1c;color:var(--ink);resize:vertical}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-radius:10px;padding:12px 14px;font:inherit;font-size:15px;margin:10px 0}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>留言板</h1><span>看圖說話，邊講邊圈　第 15 版</span></header>
+
+<section id="s-pick">
+  <div id="drop">
+    <p class="big">先放圖片</p>
+    <div class="row">
+      <button class="pri" id="b-file">選擇圖片</button>
+      <button id="b-shot" hidden>截取視窗畫面</button>
+    </div>
+    <p class="hint" id="pick-hint">可以一次選好幾張。手機可以直接拍照或從相簿選。</p>
+    <input type="file" id="f" accept="image/*" multiple hidden>
+  </div>
+</section>
+
+<section id="s-work" hidden>
+  <div id="stage"><canvas id="cv" aria-label="圖片，錄音時在上面圈出位置"></canvas></div>
+  <div id="bars">
+    <div class="row" id="bar-idle">
+      <button class="pri" id="b-start">開始錄音</button>
+      <button id="b-add">加圖片</button>
+      <button id="b-swap">全部重選</button>
+    </div>
+    <details id="micbox">
+      <summary>麥克風設定</summary>
+      <div class="row">
+        <select id="mic-sel" aria-label="選擇麥克風"></select>
+        <button id="b-test">測試麥克風</button>
+        <span class="vu" id="vu2"><i></i></span>
+      </div>
+      <label class="chk"><input type="checkbox" id="raw"> 原音模式（用混音器、錄音介面時勾選：關掉瀏覽器的降噪、回音消除和自動音量）</label>
+      <p class="hint" id="mic-now"></p>
+    </details>
+    <div class="row" id="bar-rec" hidden>
+      <span id="dot"></span><span id="clock">0:00</span><span class="vu" id="vu" title="麥克風音量"><i></i></span>
+      <button class="pri" id="b-stop">講完了</button>
+      <button id="b-undo">復原上一圈</button>
+      <button id="b-pause">暫停</button>
+      <button id="b-cancel">取消重錄</button>
+    </div>
+    <div class="row" id="nav" hidden>
+      <button id="b-prev">上一張圖</button><span id="pos">1 / 1</span><button id="b-next">下一張圖</button>
+    </div>
+    <p id="bar-wait" hidden>整理中…</p>
+    <p id="bar-render" hidden></p>
+  </div>
+  <p class="hint" id="tip"></p>
+  <p class="warn" id="msg" role="status"></p>
+</section>
+
+<section id="s-done" hidden>
+  <video id="out" controls playsinline></video>
+  <div class="row">
+    <button class="pri" id="b-share-v" hidden>分享影片（LINE）</button>
+    <button id="b-save-v">下載影片</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="b-again2">再錄一次</button>
+    <button id="b-other">錄另一張圖</button>
+  </div>
+  <p class="hint" id="pc-note" hidden>傳到電腦版 LINE：按「下載影片」，再點 Chrome 右上角的下載圖示，把剛下載的影片直接拖進 LINE 聊天室。（網頁沒辦法把影片放進剪貼簿，所以 Ctrl+V 貼不出影片。）</p>
+  <p class="warn" id="fmt-note"></p>
+
+  <h2>字幕</h2>
+  <p class="hint" id="sub-note"></p>
+  <div id="segs"></div>
+  <div class="row"><button id="b-redo" disabled>用修改後的字幕重做影片</button></div>
+
+  <h2>總圖和文字稿</h2>
+  <img id="sum" alt="圈好的總圖和文字稿">
+  <div class="row">
+    <button id="b-share-s" hidden>分享總圖</button>
+    <button id="b-copy-s" hidden>複製總圖（可直接貼到 LINE）</button>
+    <button id="b-save-s">下載總圖</button>
+    <button id="b-copy">複製文字稿</button>
+  </div>
+  <pre id="txt"></pre>
+
+  <div class="row">
+    <button id="b-again">同一批圖再錄一次</button>
+    <button id="b-new">換一批圖</button>
+  </div>
+</section>
+</main>
+
+<script>
+/* mp4-muxer 5.2.1（MIT，Vanilagy）：把編好的影像和聲音包成 MP4 檔 */
+"use strict";var Mp4Muxer=(()=>{var we=Object.defineProperty,at=Object.getOwnPropertyDescriptor,nt=Object.getOwnPropertyNames,ot=Object.prototype.hasOwnProperty,ht=(e,t)=>{for(var s in t)we(e,s,{get:t[s],enumerable:!0})},lt=(e,t,s,r)=>{if(t&&typeof t=="object"||typeof t=="function")for(let a of nt(t))!ot.call(e,a)&&a!==s&&we(e,a,{get:()=>t[a],enumerable:!(r=at(t,a))||r.enumerable});return e},ft=e=>lt(we({},"__esModule",{value:!0}),e),ve=(e,t,s)=>{if(!t.has(e))throw TypeError("Cannot "+s)},i=(e,t,s)=>(ve(e,t,"read from private field"),s?s.call(e):t.get(e)),d=(e,t,s)=>{if(t.has(e))throw TypeError("Cannot add the same private member more than once");t instanceof WeakSet?t.add(e):t.set(e,s)},C=(e,t,s,r)=>(ve(e,t,"write to private field"),r?r.call(e,s):t.set(e,s),s),ut=(e,t,s,r)=>({set _(a){C(e,t,a,s)},get _(){return i(e,t,r)}}),m=(e,t,s)=>(ve(e,t,"access private method"),s),Re={};ht(Re,{ArrayBufferTarget:()=>qe,FileSystemWritableFileStreamTarget:()=>Xe,Muxer:()=>vi,StreamTarget:()=>Te});var p=new Uint8Array(8),z=new DataView(p.buffer),y=e=>[(e%256+256)%256],c=e=>(z.setUint16(0,e,!1),[p[0],p[1]]),dt=e=>(z.setInt16(0,e,!1),[p[0],p[1]]),Pe=e=>(z.setUint32(0,e,!1),[p[1],p[2],p[3]]),n=e=>(z.setUint32(0,e,!1),[p[0],p[1],p[2],p[3]]),mt=e=>(z.setInt32(0,e,!1),[p[0],p[1],p[2],p[3]]),x=e=>(z.setUint32(0,Math.floor(e/2**32),!1),z.setUint32(4,e,!1),[p[0],p[1],p[2],p[3],p[4],p[5],p[6],p[7]]),ge=e=>(z.setInt16(0,2**8*e,!1),[p[0],p[1]]),A=e=>(z.setInt32(0,2**16*e,!1),[p[0],p[1],p[2],p[3]]),ye=e=>(z.setInt32(0,2**30*e,!1),[p[0],p[1],p[2],p[3]]),E=(e,t=!1)=>{let s=Array(e.length).fill(null).map((r,a)=>e.charCodeAt(a));return t&&s.push(0),s},se=e=>e&&e[e.length-1],Ce=e=>{let t;for(let s of e)(!t||s.presentationTimestamp>t.presentationTimestamp)&&(t=s);return t},O=(e,t,s=!0)=>{let r=e*t;return s?Math.round(r):r},Le=e=>{let t=e*(Math.PI/180),s=Math.cos(t),r=Math.sin(t);return[s,r,0,-r,s,0,0,0,1]},Ve=Le(0),je=e=>[A(e[0]),A(e[1]),ye(e[2]),A(e[3]),A(e[4]),ye(e[5]),A(e[6]),A(e[7]),ye(e[8])],X=e=>!e||typeof e!="object"?e:Array.isArray(e)?e.map(X):Object.fromEntries(Object.entries(e).map(([t,s])=>[t,X(s)])),V=e=>e>=0&&e<2**32,v=(e,t,s)=>({type:e,contents:t&&new Uint8Array(t.flat(10)),children:s}),w=(e,t,s,r,a)=>v(e,[y(t),Pe(s),r??[]],a),pt=e=>{let t=512;return e.fragmented?v("ftyp",[E("iso5"),n(t),E("iso5"),E("iso6"),E("mp41")]):v("ftyp",[E("isom"),n(t),E("isom"),e.holdsAvc?E("avc1"):[],E("mp41")])},Se=e=>({type:"mdat",largeSize:e}),ct=e=>({type:"free",size:e}),re=(e,t,s=!1)=>v("moov",null,[wt(t,e),...e.map(r=>vt(r,t)),s?Gt(e):null]),wt=(e,t)=>{let s=O(Math.max(0,...t.filter(l=>l.samples.length>0).map(l=>{const u=Ce(l.samples);return u.presentationTimestamp+u.duration})),Ae),r=Math.max(...t.map(l=>l.id))+1,a=!V(e)||!V(s),o=a?x:n;return w("mvhd",+a,0,[o(e),o(e),n(Ae),o(s),A(1),ge(1),Array(10).fill(0),je(Ve),Array(24).fill(0),n(r)])},vt=(e,t)=>v("trak",null,[gt(e,t),yt(e,t)]),gt=(e,t)=>{let s=Ce(e.samples),r=O(s?s.presentationTimestamp+s.duration:0,Ae),a=!V(t)||!V(r),o=a?x:n,l;return e.info.type==="video"?l=typeof e.info.rotation=="number"?Le(e.info.rotation):e.info.rotation:l=Ve,w("tkhd",+a,3,[o(t),o(t),n(e.id),n(0),o(r),Array(8).fill(0),c(0),c(0),ge(e.info.type==="audio"?1:0),c(0),je(l),A(e.info.type==="video"?e.info.width:0),A(e.info.type==="video"?e.info.height:0)])},yt=(e,t)=>v("mdia",null,[Ct(e,t),St(e.info.type==="video"?"vide":"soun"),Tt(e)]),Ct=(e,t)=>{let s=Ce(e.samples),r=O(s?s.presentationTimestamp+s.duration:0,e.timescale),a=!V(t)||!V(r),o=a?x:n;return w("mdhd",+a,0,[o(t),o(t),n(e.timescale),o(r),c(21956),c(0)])},St=e=>w("hdlr",0,0,[E("mhlr"),E(e),n(0),n(0),n(0),E("mp4-muxer-hdlr",!0)]),Tt=e=>v("minf",null,[e.info.type==="video"?bt():_t(),kt(),At(e)]),bt=()=>w("vmhd",0,1,[c(0),c(0),c(0),c(0)]),_t=()=>w("smhd",0,0,[c(0),c(0)]),kt=()=>v("dinf",null,[Et()]),Et=()=>w("dref",0,0,[n(1)],[zt()]),zt=()=>w("url ",0,1),At=e=>{const t=e.compositionTimeOffsetTable.length>1||e.compositionTimeOffsetTable.some(s=>s.sampleCompositionTimeOffset!==0);return v("stbl",null,[Ot(e),Vt(e),jt(e),$t(e),Ht(e),qt(e),t?Xt(e):null])},Ot=e=>w("stsd",0,0,[n(1)],[e.info.type==="video"?Mt(ri[e.info.codec],e):Rt(ni[e.info.codec],e)]),Mt=(e,t)=>v(e,[Array(6).fill(0),c(1),c(0),c(0),Array(12).fill(0),c(t.info.width),c(t.info.height),n(4718592),n(4718592),n(0),c(1),Array(32).fill(0),c(24),dt(65535)],[ai[t.info.codec](t),t.info.decoderConfig.colorSpace?Ut(t):null]),Bt={bt709:1,bt470bg:5,smpte170m:6},It={bt709:1,smpte170m:6,"iec61966-2-1":13},Dt={rgb:0,bt709:1,bt470bg:5,smpte170m:6},Ut=e=>v("colr",[E("nclx"),c(Bt[e.info.decoderConfig.colorSpace.primaries]),c(It[e.info.decoderConfig.colorSpace.transfer]),c(Dt[e.info.decoderConfig.colorSpace.matrix]),y((e.info.decoderConfig.colorSpace.fullRange?1:0)<<7)]),xt=e=>e.info.decoderConfig&&v("avcC",[...new Uint8Array(e.info.decoderConfig.description)]),Wt=e=>e.info.decoderConfig&&v("hvcC",[...new Uint8Array(e.info.decoderConfig.description)]),Ft=e=>{if(!e.info.decoderConfig)return null;let t=e.info.decoderConfig;if(!t.colorSpace)throw new Error("'colorSpace' is required in the decoder config for VP9.");let s=t.codec.split("."),r=Number(s[1]),a=Number(s[2]),u=(Number(s[3])<<4)+(0<<1)+Number(t.colorSpace.fullRange);return w("vpcC",1,0,[y(r),y(a),y(u),y(2),y(2),y(2),c(0)])},Nt=()=>{let s=(1<<7)+1;return v("av1C",[s,0,0,0])},Rt=(e,t)=>v(e,[Array(6).fill(0),c(1),c(0),c(0),n(0),c(t.info.numberOfChannels),c(16),c(0),c(0),A(t.info.sampleRate)],[oi[t.info.codec](t)]),Pt=e=>{let t=new Uint8Array(e.info.decoderConfig.description);return w("esds",0,0,[n(58753152),y(32+t.byteLength),c(1),y(0),n(75530368),y(18+t.byteLength),y(64),y(21),Pe(0),n(130071),n(130071),n(92307584),y(t.byteLength),...t,n(109084800),y(1),y(2)])},Lt=e=>{let t=3840,s=0;const r=e.info.decoderConfig?.description;if(r){if(r.byteLength<18)throw new TypeError("Invalid decoder description provided for Opus; must be at least 18 bytes long.");const a=ArrayBuffer.isView(r)?new DataView(r.buffer,r.byteOffset,r.byteLength):new DataView(r);t=a.getUint16(10,!0),s=a.getInt16(14,!0)}return v("dOps",[y(0),y(e.info.numberOfChannels),c(t),n(e.info.sampleRate),ge(s),y(0)])},Vt=e=>w("stts",0,0,[n(e.timeToSampleTable.length),e.timeToSampleTable.map(t=>[n(t.sampleCount),n(t.sampleDelta)])]),jt=e=>{if(e.samples.every(s=>s.type==="key"))return null;let t=[...e.samples.entries()].filter(([,s])=>s.type==="key");return w("stss",0,0,[n(t.length),t.map(([s])=>n(s+1))])},$t=e=>w("stsc",0,0,[n(e.compactlyCodedChunkTable.length),e.compactlyCodedChunkTable.map(t=>[n(t.firstChunk),n(t.samplesPerChunk),n(1)])]),Ht=e=>w("stsz",0,0,[n(0),n(e.samples.length),e.samples.map(t=>n(t.size))]),qt=e=>e.finalizedChunks.length>0&&se(e.finalizedChunks).offset>=2**32?w("co64",0,0,[n(e.finalizedChunks.length),e.finalizedChunks.map(t=>x(t.offset))]):w("stco",0,0,[n(e.finalizedChunks.length),e.finalizedChunks.map(t=>n(t.offset))]),Xt=e=>w("ctts",0,0,[n(e.compositionTimeOffsetTable.length),e.compositionTimeOffsetTable.map(t=>[n(t.sampleCount),n(t.sampleCompositionTimeOffset)])]),Gt=e=>v("mvex",null,e.map(Zt)),Zt=e=>w("trex",0,0,[n(e.id),n(1),n(0),n(0),n(0)]),$e=(e,t)=>v("moof",null,[Kt(e),...t.map(Qt)]),Kt=e=>w("mfhd",0,0,[n(e)]),He=e=>{let t=0,s=0,r=0,a=0,o=e.type==="delta";return s|=+o,o?t|=1:t|=2,t<<24|s<<16|r<<8|a},Qt=e=>v("traf",null,[Jt(e),Yt(e),ei(e)]),Jt=e=>{let t=0;t|=8,t|=16,t|=32,t|=131072;let s=e.currentChunk.samples[1]??e.currentChunk.samples[0],r={duration:s.timescaleUnitsToNextSample,size:s.size,flags:He(s)};return w("tfhd",0,t,[n(e.id),n(r.duration),n(r.size),n(r.flags)])},Yt=e=>w("tfdt",1,0,[x(O(e.currentChunk.startTimestamp,e.timescale))]),ei=e=>{let t=e.currentChunk.samples.map(D=>D.timescaleUnitsToNextSample),s=e.currentChunk.samples.map(D=>D.size),r=e.currentChunk.samples.map(He),a=e.currentChunk.samples.map(D=>O(D.presentationTimestamp-D.decodeTimestamp,e.timescale)),o=new Set(t),l=new Set(s),u=new Set(r),g=new Set(a),b=u.size===2&&r[0]!==r[1],U=o.size>1,ie=l.size>1,st=!b&&u.size>1,rt=g.size>1||[...g].some(D=>D!==0),L=0;return L|=1,L|=4*+b,L|=256*+U,L|=512*+ie,L|=1024*+st,L|=2048*+rt,w("trun",1,L,[n(e.currentChunk.samples.length),n(e.currentChunk.offset-e.currentChunk.moofOffset||0),b?n(r[0]):[],e.currentChunk.samples.map((D,ce)=>[U?n(t[ce]):[],ie?n(s[ce]):[],st?n(r[ce]):[],rt?mt(a[ce]):[]])])},ti=e=>v("mfra",null,[...e.map(ii),si()]),ii=(e,t)=>w("tfra",1,0,[n(e.id),n(63),n(e.finalizedChunks.length),e.finalizedChunks.map(r=>[x(O(r.startTimestamp,e.timescale)),x(r.moofOffset),n(t+1),n(1),n(1)])]),si=()=>w("mfro",0,0,[n(0)]),ri={avc:"avc1",hevc:"hvc1",vp9:"vp09",av1:"av01"},ai={avc:xt,hevc:Wt,vp9:Ft,av1:Nt},ni={aac:"mp4a",opus:"Opus"},oi={aac:Pt,opus:Lt},hi=Symbol("isTarget"),ae=class{},qe=class extends ae{constructor(){super(...arguments),this.buffer=null}},Te=class extends ae{constructor(e){if(super(),this.options=e,typeof e!="object")throw new TypeError("StreamTarget requires an options object to be passed to its constructor.");if(e.onData){if(typeof e.onData!="function")throw new TypeError("options.onData, when provided, must be a function.");if(e.onData.length<2)throw new TypeError("options.onData, when provided, must be a function that takes in at least two arguments (data and position). Ignoring the position argument, which specifies the byte offset at which the data is to be written, can lead to broken outputs.")}if(e.chunked!==void 0&&typeof e.chunked!="boolean")throw new TypeError("options.chunked, when provided, must be a boolean.");if(e.chunkSize!==void 0&&(!Number.isInteger(e.chunkSize)||e.chunkSize<1024))throw new TypeError("options.chunkSize, when provided, must be an integer and not smaller than 1024.")}},Xe=class extends ae{constructor(e,t){if(super(),this.stream=e,this.options=t,!(e instanceof FileSystemWritableFileStream))throw new TypeError("FileSystemWritableFileStreamTarget requires a FileSystemWritableFileStream instance.");if(t!==void 0&&typeof t!="object")throw new TypeError("FileSystemWritableFileStreamTarget's options, when provided, must be an object.");if(t&&t.chunkSize!==void 0&&(!Number.isInteger(t.chunkSize)||t.chunkSize<=0))throw new TypeError("options.chunkSize, when provided, must be a positive integer")}},W,j,Ge=class{constructor(){this.pos=0,d(this,W,new Uint8Array(8)),d(this,j,new DataView(i(this,W).buffer)),this.offsets=new WeakMap}seek(e){this.pos=e}writeU32(e){i(this,j).setUint32(0,e,!1),this.write(i(this,W).subarray(0,4))}writeU64(e){i(this,j).setUint32(0,Math.floor(e/2**32),!1),i(this,j).setUint32(4,e,!1),this.write(i(this,W).subarray(0,8))}writeAscii(e){for(let t=0;t<e.length;t++)i(this,j).setUint8(t%8,e.charCodeAt(t)),t%8===7&&this.write(i(this,W));e.length%8!==0&&this.write(i(this,W).subarray(0,e.length%8))}writeBox(e){if(this.offsets.set(e,this.pos),e.contents&&!e.children)this.writeBoxHeader(e,e.size??e.contents.byteLength+8),this.write(e.contents);else{let t=this.pos;if(this.writeBoxHeader(e,0),e.contents&&this.write(e.contents),e.children)for(let a of e.children)a&&this.writeBox(a);let s=this.pos,r=e.size??s-t;this.seek(t),this.writeBoxHeader(e,r),this.seek(s)}}writeBoxHeader(e,t){this.writeU32(e.largeSize?1:t),this.writeAscii(e.type),e.largeSize&&this.writeU64(t)}measureBoxHeader(e){return 8+(e.largeSize?8:0)}patchBox(e){let t=this.pos;this.seek(this.offsets.get(e)),this.writeBox(e),this.seek(t)}measureBox(e){if(e.contents&&!e.children)return this.measureBoxHeader(e)+e.contents.byteLength;{let t=this.measureBoxHeader(e);if(e.contents&&(t+=e.contents.byteLength),e.children)for(let s of e.children)s&&(t+=this.measureBox(s));return t}}};W=new WeakMap,j=new WeakMap;var ne,F,G,Z,oe,be,li=class extends Ge{constructor(e){super(),d(this,oe),d(this,ne,void 0),d(this,F,new ArrayBuffer(2**16)),d(this,G,new Uint8Array(i(this,F))),d(this,Z,0),C(this,ne,e)}write(e){m(this,oe,be).call(this,this.pos+e.byteLength),i(this,G).set(e,this.pos),this.pos+=e.byteLength,C(this,Z,Math.max(i(this,Z),this.pos))}finalize(){m(this,oe,be).call(this,this.pos),i(this,ne).buffer=i(this,F).slice(0,Math.max(i(this,Z),this.pos))}};ne=new WeakMap,F=new WeakMap,G=new WeakMap,Z=new WeakMap,oe=new WeakSet,be=function(e){let t=i(this,F).byteLength;for(;t<e;)t*=2;if(t===i(this,F).byteLength)return;let s=new ArrayBuffer(t),r=new Uint8Array(s);r.set(i(this,G),0),C(this,F,s),C(this,G,r)};var fi=2**24,ui=2,K,N,Q,B,_,he,_e,ke,Ze,Ee,Ke,J,le,ze=class extends Ge{constructor(e){super(),d(this,he),d(this,ke),d(this,Ee),d(this,J),d(this,K,void 0),d(this,N,[]),d(this,Q,void 0),d(this,B,void 0),d(this,_,[]),C(this,K,e),C(this,Q,e.options?.chunked??!1),C(this,B,e.options?.chunkSize??fi)}write(e){i(this,N).push({data:e.slice(),start:this.pos}),this.pos+=e.byteLength}flush(){if(i(this,N).length===0)return;let e=[],t=[...i(this,N)].sort((s,r)=>s.start-r.start);e.push({start:t[0].start,size:t[0].data.byteLength});for(let s=1;s<t.length;s++){let r=e[e.length-1],a=t[s];a.start<=r.start+r.size?r.size=Math.max(r.size,a.start+a.data.byteLength-r.start):e.push({start:a.start,size:a.data.byteLength})}for(let s of e){s.data=new Uint8Array(s.size);for(let r of i(this,N))s.start<=r.start&&r.start<s.start+s.size&&s.data.set(r.data,r.start-s.start);i(this,Q)?(m(this,he,_e).call(this,s.data,s.start),m(this,J,le).call(this)):i(this,K).options.onData?.(s.data,s.start)}i(this,N).length=0}finalize(){i(this,Q)&&m(this,J,le).call(this,!0)}};K=new WeakMap,N=new WeakMap,Q=new WeakMap,B=new WeakMap,_=new WeakMap,he=new WeakSet,_e=function(e,t){let s=i(this,_).findIndex(u=>u.start<=t&&t<u.start+i(this,B));s===-1&&(s=m(this,Ee,Ke).call(this,t));let r=i(this,_)[s],a=t-r.start,o=e.subarray(0,Math.min(i(this,B)-a,e.byteLength));r.data.set(o,a);let l={start:a,end:a+o.byteLength};if(m(this,ke,Ze).call(this,r,l),r.written[0].start===0&&r.written[0].end===i(this,B)&&(r.shouldFlush=!0),i(this,_).length>ui){for(let u=0;u<i(this,_).length-1;u++)i(this,_)[u].shouldFlush=!0;m(this,J,le).call(this)}o.byteLength<e.byteLength&&m(this,he,_e).call(this,e.subarray(o.byteLength),t+o.byteLength)},ke=new WeakSet,Ze=function(e,t){let s=0,r=e.written.length-1,a=-1;for(;s<=r;){let o=Math.floor(s+(r-s+1)/2);e.written[o].start<=t.start?(s=o+1,a=o):r=o-1}for(e.written.splice(a+1,0,t),(a===-1||e.written[a].end<t.start)&&a++;a<e.written.length-1&&e.written[a].end>=e.written[a+1].start;)e.written[a].end=Math.max(e.written[a].end,e.written[a+1].end),e.written.splice(a+1,1)},Ee=new WeakSet,Ke=function(e){let s={start:Math.floor(e/i(this,B))*i(this,B),data:new Uint8Array(i(this,B)),written:[],shouldFlush:!1};return i(this,_).push(s),i(this,_).sort((r,a)=>r.start-a.start),i(this,_).indexOf(s)},J=new WeakSet,le=function(e=!1){for(let t=0;t<i(this,_).length;t++){let s=i(this,_)[t];if(!(!s.shouldFlush&&!e)){for(let r of s.written)i(this,K).options.onData?.(s.data.subarray(r.start,r.end),s.start+r.start);i(this,_).splice(t--,1)}}};var di=class extends ze{constructor(e){super(new Te({onData:(t,s)=>e.stream.write({type:"write",data:t,position:s}),chunked:!0,chunkSize:e.options?.chunkSize}))}},Ae=1e3,mi=["avc","hevc","vp9","av1"],pi=["aac","opus"],ci=2082844800,wi=["strict","offset","cross-track-offset"],h,f,fe,k,T,S,$,H,Oe,R,P,Y,Me,Qe,Be,Je,Ie,Ye,De,et,Ue,tt,ue,xe,M,I,We,it,ee,de,me,Fe,q,te,pe,Ne,vi=class{constructor(e){if(d(this,Me),d(this,Be),d(this,Ie),d(this,De),d(this,Ue),d(this,ue),d(this,M),d(this,We),d(this,ee),d(this,me),d(this,q),d(this,pe),d(this,h,void 0),d(this,f,void 0),d(this,fe,void 0),d(this,k,void 0),d(this,T,null),d(this,S,null),d(this,$,Math.floor(Date.now()/1e3)+ci),d(this,H,[]),d(this,Oe,1),d(this,R,[]),d(this,P,[]),d(this,Y,!1),m(this,Me,Qe).call(this,e),e.video=X(e.video),e.audio=X(e.audio),e.fastStart=X(e.fastStart),this.target=e.target,C(this,h,{firstTimestampBehavior:"strict",...e}),e.target instanceof qe)C(this,f,new li(e.target));else if(e.target instanceof Te)C(this,f,new ze(e.target));else if(e.target instanceof Xe)C(this,f,new di(e.target));else throw new Error(`Invalid target: ${e.target}`);m(this,De,et).call(this),m(this,Be,Je).call(this)}addVideoChunk(e,t,s,r){if(!(e instanceof EncodedVideoChunk))throw new TypeError("addVideoChunk's first argument (sample) must be of type EncodedVideoChunk.");if(t&&typeof t!="object")throw new TypeError("addVideoChunk's second argument (meta), when provided, must be an object.");if(s!==void 0&&(!Number.isFinite(s)||s<0))throw new TypeError("addVideoChunk's third argument (timestamp), when provided, must be a non-negative real number.");if(r!==void 0&&!Number.isFinite(r))throw new TypeError("addVideoChunk's fourth argument (compositionTimeOffset), when provided, must be a real number.");let a=new Uint8Array(e.byteLength);e.copyTo(a),this.addVideoChunkRaw(a,e.type,s??e.timestamp,e.duration,t,r)}addVideoChunkRaw(e,t,s,r,a,o){if(!(e instanceof Uint8Array))throw new TypeError("addVideoChunkRaw's first argument (data) must be an instance of Uint8Array.");if(t!=="key"&&t!=="delta")throw new TypeError("addVideoChunkRaw's second argument (type) must be either 'key' or 'delta'.");if(!Number.isFinite(s)||s<0)throw new TypeError("addVideoChunkRaw's third argument (timestamp) must be a non-negative real number.");if(!Number.isFinite(r)||r<0)throw new TypeError("addVideoChunkRaw's fourth argument (duration) must be a non-negative real number.");if(a&&typeof a!="object")throw new TypeError("addVideoChunkRaw's fifth argument (meta), when provided, must be an object.");if(o!==void 0&&!Number.isFinite(o))throw new TypeError("addVideoChunkRaw's sixth argument (compositionTimeOffset), when provided, must be a real number.");if(m(this,pe,Ne).call(this),!i(this,h).video)throw new Error("No video track declared.");if(typeof i(this,h).fastStart=="object"&&i(this,T).samples.length===i(this,h).fastStart.expectedVideoChunks)throw new Error(`Cannot add more video chunks than specified in 'fastStart' (${i(this,h).fastStart.expectedVideoChunks}).`);let l=m(this,ue,xe).call(this,i(this,T),e,t,s,r,a,o);if(i(this,h).fastStart==="fragmented"&&i(this,S)){for(;i(this,P).length>0&&i(this,P)[0].decodeTimestamp<=l.decodeTimestamp;){let u=i(this,P).shift();m(this,M,I).call(this,i(this,S),u)}l.decodeTimestamp<=i(this,S).lastDecodeTimestamp?m(this,M,I).call(this,i(this,T),l):i(this,R).push(l)}else m(this,M,I).call(this,i(this,T),l)}addAudioChunk(e,t,s){if(!(e instanceof EncodedAudioChunk))throw new TypeError("addAudioChunk's first argument (sample) must be of type EncodedAudioChunk.");if(t&&typeof t!="object")throw new TypeError("addAudioChunk's second argument (meta), when provided, must be an object.");if(s!==void 0&&(!Number.isFinite(s)||s<0))throw new TypeError("addAudioChunk's third argument (timestamp), when provided, must be a non-negative real number.");let r=new Uint8Array(e.byteLength);e.copyTo(r),this.addAudioChunkRaw(r,e.type,s??e.timestamp,e.duration,t)}addAudioChunkRaw(e,t,s,r,a){if(!(e instanceof Uint8Array))throw new TypeError("addAudioChunkRaw's first argument (data) must be an instance of Uint8Array.");if(t!=="key"&&t!=="delta")throw new TypeError("addAudioChunkRaw's second argument (type) must be either 'key' or 'delta'.");if(!Number.isFinite(s)||s<0)throw new TypeError("addAudioChunkRaw's third argument (timestamp) must be a non-negative real number.");if(!Number.isFinite(r)||r<0)throw new TypeError("addAudioChunkRaw's fourth argument (duration) must be a non-negative real number.");if(a&&typeof a!="object")throw new TypeError("addAudioChunkRaw's fifth argument (meta), when provided, must be an object.");if(m(this,pe,Ne).call(this),!i(this,h).audio)throw new Error("No audio track declared.");if(typeof i(this,h).fastStart=="object"&&i(this,S).samples.length===i(this,h).fastStart.expectedAudioChunks)throw new Error(`Cannot add more audio chunks than specified in 'fastStart' (${i(this,h).fastStart.expectedAudioChunks}).`);let o=m(this,ue,xe).call(this,i(this,S),e,t,s,r,a);if(i(this,h).fastStart==="fragmented"&&i(this,T)){for(;i(this,R).length>0&&i(this,R)[0].decodeTimestamp<=o.decodeTimestamp;){let l=i(this,R).shift();m(this,M,I).call(this,i(this,T),l)}o.decodeTimestamp<=i(this,T).lastDecodeTimestamp?m(this,M,I).call(this,i(this,S),o):i(this,P).push(o)}else m(this,M,I).call(this,i(this,S),o)}finalize(){if(i(this,Y))throw new Error("Cannot finalize a muxer more than once.");if(i(this,h).fastStart==="fragmented"){for(let t of i(this,R))m(this,M,I).call(this,i(this,T),t);for(let t of i(this,P))m(this,M,I).call(this,i(this,S),t);m(this,me,Fe).call(this,!1)}else i(this,T)&&m(this,ee,de).call(this,i(this,T)),i(this,S)&&m(this,ee,de).call(this,i(this,S));let e=[i(this,T),i(this,S)].filter(Boolean);if(i(this,h).fastStart==="in-memory"){let t;for(let r=0;r<2;r++){let a=re(e,i(this,$)),o=i(this,f).measureBox(a);t=i(this,f).measureBox(i(this,k));let l=i(this,f).pos+o+t;for(let u of i(this,H)){u.offset=l;for(let{data:g}of u.samples)l+=g.byteLength,t+=g.byteLength}if(l<2**32)break;t>=2**32&&(i(this,k).largeSize=!0)}let s=re(e,i(this,$));i(this,f).writeBox(s),i(this,k).size=t,i(this,f).writeBox(i(this,k));for(let r of i(this,H))for(let a of r.samples)i(this,f).write(a.data),a.data=null}else if(i(this,h).fastStart==="fragmented"){let t=i(this,f).pos,s=ti(e);i(this,f).writeBox(s);let r=i(this,f).pos-t;i(this,f).seek(i(this,f).pos-4),i(this,f).writeU32(r)}else{let t=i(this,f).offsets.get(i(this,k)),s=i(this,f).pos-t;i(this,k).size=s,i(this,k).largeSize=s>=2**32,i(this,f).patchBox(i(this,k));let r=re(e,i(this,$));if(typeof i(this,h).fastStart=="object"){i(this,f).seek(i(this,fe)),i(this,f).writeBox(r);let a=t-i(this,f).pos;i(this,f).writeBox(ct(a))}else i(this,f).writeBox(r)}m(this,q,te).call(this),i(this,f).finalize(),C(this,Y,!0)}};return h=new WeakMap,f=new WeakMap,fe=new WeakMap,k=new WeakMap,T=new WeakMap,S=new WeakMap,$=new WeakMap,H=new WeakMap,Oe=new WeakMap,R=new WeakMap,P=new WeakMap,Y=new WeakMap,Me=new WeakSet,Qe=function(e){if(typeof e!="object")throw new TypeError("The muxer requires an options object to be passed to its constructor.");if(!(e.target instanceof ae))throw new TypeError("The target must be provided and an instance of Target.");if(e.video){if(!mi.includes(e.video.codec))throw new TypeError(`Unsupported video codec: ${e.video.codec}`);if(!Number.isInteger(e.video.width)||e.video.width<=0)throw new TypeError(`Invalid video width: ${e.video.width}. Must be a positive integer.`);if(!Number.isInteger(e.video.height)||e.video.height<=0)throw new TypeError(`Invalid video height: ${e.video.height}. Must be a positive integer.`);const t=e.video.rotation;if(typeof t=="number"&&![0,90,180,270].includes(t))throw new TypeError(`Invalid video rotation: ${t}. Has to be 0, 90, 180 or 270.`);if(Array.isArray(t)&&(t.length!==9||t.some(s=>typeof s!="number")))throw new TypeError(`Invalid video transformation matrix: ${t.join()}`);if(e.video.frameRate!==void 0&&(!Number.isInteger(e.video.frameRate)||e.video.frameRate<=0))throw new TypeError(`Invalid video frame rate: ${e.video.frameRate}. Must be a positive integer.`)}if(e.audio){if(!pi.includes(e.audio.codec))throw new TypeError(`Unsupported audio codec: ${e.audio.codec}`);if(!Number.isInteger(e.audio.numberOfChannels)||e.audio.numberOfChannels<=0)throw new TypeError(`Invalid number of audio channels: ${e.audio.numberOfChannels}. Must be a positive integer.`);if(!Number.isInteger(e.audio.sampleRate)||e.audio.sampleRate<=0)throw new TypeError(`Invalid audio sample rate: ${e.audio.sampleRate}. Must be a positive integer.`)}if(e.firstTimestampBehavior&&!wi.includes(e.firstTimestampBehavior))throw new TypeError(`Invalid first timestamp behavior: ${e.firstTimestampBehavior}`);if(typeof e.fastStart=="object"){if(e.video){if(e.fastStart.expectedVideoChunks===void 0)throw new TypeError("'fastStart' is an object but is missing property 'expectedVideoChunks'.");if(!Number.isInteger(e.fastStart.expectedVideoChunks)||e.fastStart.expectedVideoChunks<0)throw new TypeError("'expectedVideoChunks' must be a non-negative integer.")}if(e.audio){if(e.fastStart.expectedAudioChunks===void 0)throw new TypeError("'fastStart' is an object but is missing property 'expectedAudioChunks'.");if(!Number.isInteger(e.fastStart.expectedAudioChunks)||e.fastStart.expectedAudioChunks<0)throw new TypeError("'expectedAudioChunks' must be a non-negative integer.")}}else if(![!1,"in-memory","fragmented"].includes(e.fastStart))throw new TypeError("'fastStart' option must be false, 'in-memory', 'fragmented' or an object.");if(e.minFragmentDuration!==void 0&&(!Number.isFinite(e.minFragmentDuration)||e.minFragmentDuration<0))throw new TypeError("'minFragmentDuration' must be a non-negative number.")},Be=new WeakSet,Je=function(){if(i(this,f).writeBox(pt({holdsAvc:i(this,h).video?.codec==="avc",fragmented:i(this,h).fastStart==="fragmented"})),C(this,fe,i(this,f).pos),i(this,h).fastStart==="in-memory")C(this,k,Se(!1));else if(i(this,h).fastStart!=="fragmented"){if(typeof i(this,h).fastStart=="object"){let e=m(this,Ie,Ye).call(this);i(this,f).seek(i(this,f).pos+e)}C(this,k,Se(!0)),i(this,f).writeBox(i(this,k))}m(this,q,te).call(this)},Ie=new WeakSet,Ye=function(){if(typeof i(this,h).fastStart!="object")return;let e=0,t=[i(this,h).fastStart.expectedVideoChunks,i(this,h).fastStart.expectedAudioChunks];for(let s of t)s&&(e+=8*Math.ceil(.6666666666666666*s),e+=4*s,e+=12*Math.ceil(.6666666666666666*s),e+=4*s,e+=8*s);return e+=4096,e},De=new WeakSet,et=function(){if(i(this,h).video&&C(this,T,{id:1,info:{type:"video",codec:i(this,h).video.codec,width:i(this,h).video.width,height:i(this,h).video.height,rotation:i(this,h).video.rotation??0,decoderConfig:null},timescale:i(this,h).video.frameRate??57600,samples:[],finalizedChunks:[],currentChunk:null,firstDecodeTimestamp:void 0,lastDecodeTimestamp:-1,timeToSampleTable:[],compositionTimeOffsetTable:[],lastTimescaleUnits:null,lastSample:null,compactlyCodedChunkTable:[]}),i(this,h).audio&&(C(this,S,{id:i(this,h).video?2:1,info:{type:"audio",codec:i(this,h).audio.codec,numberOfChannels:i(this,h).audio.numberOfChannels,sampleRate:i(this,h).audio.sampleRate,decoderConfig:null},timescale:i(this,h).audio.sampleRate,samples:[],finalizedChunks:[],currentChunk:null,firstDecodeTimestamp:void 0,lastDecodeTimestamp:-1,timeToSampleTable:[],compositionTimeOffsetTable:[],lastTimescaleUnits:null,lastSample:null,compactlyCodedChunkTable:[]}),i(this,h).audio.codec==="aac")){let e=m(this,Ue,tt).call(this,2,i(this,h).audio.sampleRate,i(this,h).audio.numberOfChannels);i(this,S).info.decoderConfig={codec:i(this,h).audio.codec,description:e,numberOfChannels:i(this,h).audio.numberOfChannels,sampleRate:i(this,h).audio.sampleRate}}},Ue=new WeakSet,tt=function(e,t,s){let a=[96e3,88200,64e3,48e3,44100,32e3,24e3,22050,16e3,12e3,11025,8e3,7350].indexOf(t),o=s,l="";l+=e.toString(2).padStart(5,"0"),l+=a.toString(2).padStart(4,"0"),a===15&&(l+=t.toString(2).padStart(24,"0")),l+=o.toString(2).padStart(4,"0");let u=Math.ceil(l.length/8)*8;l=l.padEnd(u,"0");let g=new Uint8Array(l.length/8);for(let b=0;b<l.length;b+=8)g[b/8]=parseInt(l.slice(b,b+8),2);return g},ue=new WeakSet,xe=function(e,t,s,r,a,o,l){let u=r/1e6,g=(r-(l??0))/1e6,b=a/1e6,U=m(this,We,it).call(this,u,g,e);return u=U.presentationTimestamp,g=U.decodeTimestamp,o?.decoderConfig&&(e.info.decoderConfig===null?e.info.decoderConfig=o.decoderConfig:Object.assign(e.info.decoderConfig,o.decoderConfig)),{presentationTimestamp:u,decodeTimestamp:g,duration:b,data:t,size:t.byteLength,type:s,timescaleUnitsToNextSample:O(b,e.timescale)}},M=new WeakSet,I=function(e,t){i(this,h).fastStart!=="fragmented"&&e.samples.push(t);const s=O(t.presentationTimestamp-t.decodeTimestamp,e.timescale);if(e.lastTimescaleUnits!==null){let a=O(t.decodeTimestamp,e.timescale,!1),o=Math.round(a-e.lastTimescaleUnits);if(e.lastTimescaleUnits+=o,e.lastSample.timescaleUnitsToNextSample=o,i(this,h).fastStart!=="fragmented"){let l=se(e.timeToSampleTable);l.sampleCount===1?(l.sampleDelta=o,l.sampleCount++):l.sampleDelta===o?l.sampleCount++:(l.sampleCount--,e.timeToSampleTable.push({sampleCount:2,sampleDelta:o}));const u=se(e.compositionTimeOffsetTable);u.sampleCompositionTimeOffset===s?u.sampleCount++:e.compositionTimeOffsetTable.push({sampleCount:1,sampleCompositionTimeOffset:s})}}else e.lastTimescaleUnits=0,i(this,h).fastStart!=="fragmented"&&(e.timeToSampleTable.push({sampleCount:1,sampleDelta:O(t.duration,e.timescale)}),e.compositionTimeOffsetTable.push({sampleCount:1,sampleCompositionTimeOffset:s}));e.lastSample=t;let r=!1;if(!e.currentChunk)r=!0;else{let a=t.presentationTimestamp-e.currentChunk.startTimestamp;if(i(this,h).fastStart==="fragmented"){let o=i(this,T)??i(this,S);const l=i(this,h).minFragmentDuration??1;e===o&&t.type==="key"&&a>=l&&(r=!0,m(this,me,Fe).call(this))}else r=a>=.5}r&&(e.currentChunk&&m(this,ee,de).call(this,e),e.currentChunk={startTimestamp:t.presentationTimestamp,samples:[]}),e.currentChunk.samples.push(t)},We=new WeakSet,it=function(e,t,s){const r=i(this,h).firstTimestampBehavior==="strict",a=s.lastDecodeTimestamp===-1;if(r&&a&&t!==0)throw new Error(`The first chunk for your media track must have a timestamp of 0 (received DTS=${t}).Non-zero first timestamps are often caused by directly piping frames or audio data from a MediaStreamTrack into the encoder. Their timestamps are typically relative to the age of thedocument, which is probably what you want.
+
+If you want to offset all timestamps of a track such that the first one is zero, set firstTimestampBehavior: 'offset' in the options.
+`);if(i(this,h).firstTimestampBehavior==="offset"||i(this,h).firstTimestampBehavior==="cross-track-offset"){s.firstDecodeTimestamp===void 0&&(s.firstDecodeTimestamp=t);let l;i(this,h).firstTimestampBehavior==="offset"?l=s.firstDecodeTimestamp:l=Math.min(i(this,T)?.firstDecodeTimestamp??1/0,i(this,S)?.firstDecodeTimestamp??1/0),t-=l,e-=l}if(t<s.lastDecodeTimestamp)throw new Error(`Timestamps must be monotonically increasing (DTS went from ${s.lastDecodeTimestamp*1e6} to ${t*1e6}).`);return s.lastDecodeTimestamp=t,{presentationTimestamp:e,decodeTimestamp:t}},ee=new WeakSet,de=function(e){if(i(this,h).fastStart==="fragmented")throw new Error("Can't finalize individual chunks if 'fastStart' is set to 'fragmented'.");if(e.currentChunk){if(e.finalizedChunks.push(e.currentChunk),i(this,H).push(e.currentChunk),(e.compactlyCodedChunkTable.length===0||se(e.compactlyCodedChunkTable).samplesPerChunk!==e.currentChunk.samples.length)&&e.compactlyCodedChunkTable.push({firstChunk:e.finalizedChunks.length,samplesPerChunk:e.currentChunk.samples.length}),i(this,h).fastStart==="in-memory"){e.currentChunk.offset=0;return}e.currentChunk.offset=i(this,f).pos;for(let t of e.currentChunk.samples)i(this,f).write(t.data),t.data=null;m(this,q,te).call(this)}},me=new WeakSet,Fe=function(e=!0){if(i(this,h).fastStart!=="fragmented")throw new Error("Can't finalize a fragment unless 'fastStart' is set to 'fragmented'.");let t=[i(this,T),i(this,S)].filter(u=>u&&u.currentChunk);if(t.length===0)return;let s=ut(this,Oe)._++;if(s===1){let u=re(t,i(this,$),!0);i(this,f).writeBox(u)}let r=i(this,f).pos,a=$e(s,t);i(this,f).writeBox(a);{let u=Se(!1),g=0;for(let U of t)for(let ie of U.currentChunk.samples)g+=ie.size;let b=i(this,f).measureBox(u)+g;b>=4294967296&&(u.largeSize=!0,b=i(this,f).measureBox(u)+g),u.size=b,i(this,f).writeBox(u)}for(let u of t){u.currentChunk.offset=i(this,f).pos,u.currentChunk.moofOffset=r;for(let g of u.currentChunk.samples)i(this,f).write(g.data),g.data=null}let o=i(this,f).pos;i(this,f).seek(i(this,f).offsets.get(a));let l=$e(s,t);i(this,f).writeBox(l),i(this,f).seek(o);for(let u of t)u.finalizedChunks.push(u.currentChunk),i(this,H).push(u.currentChunk),u.currentChunk=null;e&&m(this,q,te).call(this)},q=new WeakSet,te=function(){i(this,f)instanceof ze&&i(this,f).flush()},pe=new WeakSet,Ne=function(){if(i(this,Y))throw new Error("Cannot add new video or audio chunks after the file has been finalized.")},ft(Re)})();typeof module=="object"&&typeof module.exports=="object"&&Object.assign(module.exports,Mp4Muxer);
+
+</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d',{alpha:false}); /* 不透明畫布：避免 H.264 編碼器收到帶透明度的畫面 */
+const FONT='"PingFang TC","Microsoft JhengHei","Noto Sans TC",system-ui,sans-serif';
+const RED='#ff2d20';
+/* LINE 能播的是 H.264+AAC 的 MP4。Chrome 的泛用 video/mp4 可能是 VP9，所以只有 Safari 才用它。 */
+const safari=/safari/i.test(navigator.userAgent)&&!/chrome|chromium|crios|fxios|edg|android/i.test(navigator.userAgent);
+/* 即時錄影只當備用方案。Chrome/Edge 的 MP4 錄影在 Windows 上會讓分頁當掉，所以這裡只有 Safari 用 MP4。 */
+const MIMES=[...(safari?['video/mp4']:[]),'video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+/* 自我保護：如果上次錄音到一半瀏覽器當掉，下次自動關掉可疑的功能（先關自動字幕，再不行改用 WebM） */
+const LS={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+let level=+LS.get('lyb15_level')||0;
+if(LS.get('lyb15_run')==='1'){level=1;LS.set('lyb15_level',level);LS.set('lyb15_run','0')}
+addEventListener('pagehide',()=>LS.set('lyb15_run','0'));
+let framed=false;try{framed=self!==top}catch{framed=true}
+
+/* imgs：每張圖都先畫成同樣大小的畫面；ci：現在看的那張；i0：錄音開始時的那張；switches：錄音中換圖的時間點 */
+let imgs=[],ci=0,i0=0,switches=[],W=0,H=0,mode='idle',t0=0,dur=0,strokes=[],segs=[],interim=null,cur=null;
+let mic=null,rec=null,chunks=[],mime='',srcBlob=null,outBlob=null,sumBlob=null,stamp='',when='',wake=null,sumTimer=0;
+let sr=null,srDead=false,srFails=0,srStarted=0,srDone=null,autoSubs=false;
+
+let paused=0; /* 暫停的那一刻；0 表示沒有暫停 */
+const now=()=>Math.max(0,(paused||performance.now())-t0);
+const fmt=ms=>{const s=Math.floor(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const mark=n=>n<=20?String.fromCharCode(0x245f+n):'('+n+')';
+const say=t=>{$('msg').textContent=t||''};
+const show=n=>['pick','work','done'].forEach(k=>$('s-'+k).hidden=k!==n);
+const live=()=>strokes.filter(s=>s.gone==null);
+const multi=()=>imgs.length>1;
+function setMode(m){
+  mode=m;['idle','rec','wait','render'].forEach(k=>$('bar-'+k).hidden=k!==m);
+  $('micbox').hidden=m!=='idle';
+  $('tip').hidden=m!=='idle'&&m!=='rec';
+  $('tip').textContent=m==='rec'?'錄音中。邊講邊在圖上圈出位置，點一下也會自動畫圈。'+(multi()?'講到別張圖時按「下一張圖」。':'')
+    :'按「開始錄音」後，邊講邊用手指或滑鼠在圖上圈出位置；點一下也會自動畫圈。'+(multi()?'錄音中可以換上一張、下一張圖。':'');
+  nav();
+}
+function nav(){
+  $('nav').hidden=!multi()||(mode!=='idle'&&mode!=='rec');
+  $('pos').textContent=`${ci+1} / ${imgs.length}`;$('b-prev').disabled=ci<=0;$('b-next').disabled=ci>=imgs.length-1;
+}
+
+/* ---------- 1. 放圖 ---------- */
+function addImage(src,w,h){
+  if(!w||!h)return;
+  if(!imgs.length){const long=Math.max(w,h),k=Math.min(1280,Math.max(720,long))/long;W=Math.round(w*k/2)*2;H=Math.round(h*k/2)*2;cv.width=W;cv.height=H}
+  const c=document.createElement('canvas'),x=c.getContext('2d'),k=Math.min(W/w,H/h);
+  c.width=W;c.height=H;x.fillStyle='#000';x.fillRect(0,0,W,H);x.drawImage(src,(W-w*k)/2,(H-h*k)/2,w*k,h*k);
+  imgs.push(c);
+}
+function view(i){ci=i0=clamp(i,0,imgs.length-1);strokes=[];segs=[];switches=[];interim=null;say('');setMode('idle');show('work');paint(ctx,0,false)}
+function loadFile(f){
+  return new Promise(done=>{
+    const im=new Image();
+    im.onload=()=>{addImage(im,im.naturalWidth,im.naturalHeight);URL.revokeObjectURL(im.src);done()};
+    im.onerror=()=>{$('pick-hint').textContent='有檔案不是可以開啟的圖片，已略過。';done()};
+    im.src=URL.createObjectURL(f);
+  });
+}
+async function loadFiles(list){
+  const fs=[...list].filter(f=>f.type.startsWith('image/'));if(!fs.length)return;
+  const first=imgs.length;for(const f of fs)await loadFile(f);
+  if(imgs.length>first)view(first);
+}
+async function screenshot(){
+  let s;
+  try{s=await navigator.mediaDevices.getDisplayMedia({video:true})}catch{return}
+  const v=document.createElement('video');v.srcObject=s;v.muted=true;
+  try{await v.play();await new Promise(r=>setTimeout(r,350));addImage(v,v.videoWidth,v.videoHeight);if(imgs.length)view(imgs.length-1)}
+  finally{s.getTracks().forEach(t=>t.stop())}
+}
+function reset(){imgs=[];ci=i0=0;strokes=[];segs=[];switches=[];show('pick')}
+const canAdd=()=>!$('s-pick').hidden||(!$('s-work').hidden&&mode==='idle');
+$('b-file').onclick=$('b-add').onclick=()=>$('f').click();
+$('f').onchange=e=>{loadFiles(e.target.files);e.target.value=''};
+$('b-shot').onclick=screenshot;
+if(!mobile&&navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia){
+  $('b-shot').hidden=false;
+  $('pick-hint').textContent='可以一次選好幾張，也可以把圖片拖進來；或先截圖（Windows 按 Win+Shift+S），再回到這裡按 Ctrl+V 貼上。';
+}
+if(framed){const w=document.createElement('p');w.className='warn';w.textContent='現在是預覽視窗，可以看畫面，但不能錄音。要錄音請把檔案下載到電腦，用 Chrome 開啟。';$('drop').append(w)}
+if(level>0){
+  const w=document.createElement('p'),b=document.createElement('button');w.className='warn';
+  w.textContent='上次錄音時瀏覽器當掉了，這次先關掉「自動字幕」再試。';
+  b.textContent='恢復完整功能';b.onclick=()=>{LS.set('lyb15_level','0');location.reload()};
+  $('drop').append(w,b);
+}
+addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});
+addEventListener('dragleave',()=>$('drop').classList.remove('over'));
+addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('over');if(canAdd())loadFiles(e.dataTransfer.files)});
+addEventListener('paste',e=>{if(!canAdd()||e.target.tagName==='TEXTAREA')return;if([...e.clipboardData.files].some(f=>f.type.startsWith('image/'))){e.preventDefault();loadFiles(e.clipboardData.files)}});
+
+/* ---------- 上一張、下一張 ---------- */
+function go(d){
+  const i=clamp(ci+d,0,imgs.length-1);if(i===ci||(mode!=='idle'&&mode!=='rec'))return;
+  ci=i;cur=null;
+  if(mode==='rec')switches.push({t:now(),i});else{i0=i;paint(ctx,0,false)}
+  nav();
+}
+$('b-prev').onclick=()=>go(-1);$('b-next').onclick=()=>go(1);
+addEventListener('keydown',e=>{if(e.target.tagName==='TEXTAREA'||$('nav').hidden)return;if(e.key==='ArrowLeft')go(-1);if(e.key==='ArrowRight')go(1)});
+function imgAt(t){let i=i0;for(const s of switches)if(s.t<=t)i=s.i;return i}
+
+/* ---------- 畫面：圖 + 圈 + 字幕 ---------- */
+const subFs=()=>Math.round(Math.max(22,W/24));
+function paint(c,t,sub,isLive,only){
+  const k=only==null?imgAt(t):only;
+  c.drawImage(imgs[k],0,0);
+  const lw=Math.max(6,Math.round(W/110));
+  const vis=strokes.filter(s=>s.im===k&&s.pts[0].t<=t&&!(s.gone!=null&&s.gone<=t));
+  c.lineCap=c.lineJoin='round';
+  for(const s of vis){
+    const p=s.pts.filter(q=>q.t<=t);
+    c.beginPath();p.forEach((q,i)=>i?c.lineTo(q.x,q.y):c.moveTo(q.x,q.y));
+    if(p.length===1)c.lineTo(p[0].x+.1,p[0].y);
+    c.strokeStyle='#fff';c.lineWidth=lw+4;c.stroke();
+    c.strokeStyle=RED;c.lineWidth=lw;c.stroke();
+  }
+  const r=Math.max(18,Math.round(W/38));
+  c.font=`700 ${Math.round(r*1.25)}px ${FONT}`;c.textAlign='center';c.textBaseline='middle';
+  for(const s of vis){
+    const q=s.pts[0],x=clamp(q.x,r+3,W-r-3),y=clamp(q.y,r+3,H-r-3);
+    c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=RED;c.fill();c.lineWidth=3;c.strokeStyle='#fff';c.stroke();
+    c.fillStyle='#fff';c.fillText(s.n,x,y+1);
+  }
+  if(multi()){
+    const fs=Math.round(subFs()*.62),tx=`圖 ${k+1}/${imgs.length}`,m=Math.round(fs*.6);
+    c.font=`700 ${fs}px ${FONT}`;c.textAlign='left';c.textBaseline='middle';
+    const w=c.measureText(tx).width+fs*1.1,h=fs*1.7;
+    c.fillStyle='rgba(0,0,0,.74)';c.beginPath();c.roundRect?c.roundRect(m,m,w,h,h/2):c.rect(m,m,w,h);c.fill();
+    c.fillStyle='#fff';c.fillText(tx,m+fs*.55,m+h/2+1);
+  }
+  if(sub){const lines=subAt(t,isLive);if(lines)caption(c,lines)}
+}
+function wrap(c,text,max){
+  const out=[];let line='';
+  for(const ch of text){if(ch==='\n'){out.push(line);line='';continue}
+    if(line&&c.measureText(line+ch).width>max){out.push(line);line=ch.trim()?ch:''}else line+=ch}
+  if(line)out.push(line);return out;
+}
+function pages(text){
+  ctx.font=`600 ${subFs()}px ${FONT}`;
+  const l=wrap(ctx,text,W*.88),p=[];for(let i=0;i<l.length;i+=2)p.push(l.slice(i,i+2));return p;
+}
+function subAt(t,isLive){
+  if(isLive&&interim&&interim.text){const p=pages(interim.text);return p[p.length-1]}
+  let g=null;for(const s of segs)if(s.t0<=t&&s.text.trim()&&(!g||s.t0>=g.t0))g=s;
+  if(!g)return null;
+  const end=g.hold?g.t1:g.t1+2500;if(t>end)return null;
+  const p=pages(g.text.trim());if(!p.length)return null;
+  if(isLive)return p[p.length-1];
+  return p[Math.min(p.length-1,Math.floor((t-g.t0)/Math.max(1,end-g.t0)*p.length))];
+}
+function caption(c,lines){
+  const fs=subFs(),lh=fs*1.35,h=lines.length*lh+fs*.5,y=H-h-fs*.5;
+  c.font=`600 ${fs}px ${FONT}`;c.textAlign='center';c.textBaseline='middle';
+  const w=Math.min(W-8,Math.max(...lines.map(l=>c.measureText(l).width))+fs*1.2);
+  c.fillStyle='rgba(0,0,0,.74)';c.beginPath();
+  c.roundRect?c.roundRect((W-w)/2,y,w,h,fs*.3):c.rect((W-w)/2,y,w,h);c.fill();
+  c.fillStyle='#fff';lines.forEach((l,i)=>c.fillText(l,W/2,y+fs*.25+lh*(i+.5)));
+}
+
+/* ---------- 畫圈 ---------- */
+function pt(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height,t:now()}}
+cv.onpointerdown=e=>{
+  if(mode==='idle'){say('先按「開始錄音」，再邊講邊圈。');return}
+  if(mode!=='rec')return;
+  if(paused){say('現在是暫停中，按「繼續」之後再圈。');return}
+  e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch{}
+  cur={n:live().length+1,im:ci,pts:[pt(e)],gone:null};strokes.push(cur);
+};
+cv.onpointermove=e=>{if(cur&&mode==='rec')cur.pts.push(pt(e))};
+cv.onpointerup=cv.onpointercancel=()=>{if(!cur)return;tapToCircle(cur);cur=null};
+function tapToCircle(s){
+  const xs=s.pts.map(p=>p.x),ys=s.pts.map(p=>p.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  if(Math.max(x1-x0,y1-y0)>Math.max(W,H)*.03)return;
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,R=Math.min(W,H)*.09,t=s.pts[0].t;
+  s.pts=Array.from({length:33},(_,i)=>({x:cx+R*Math.cos(i/32*6.2832-2.2),y:cy+R*Math.sin(i/32*6.2832-2.2),t:t+i*9}));
+}
+const lastHere=()=>[...strokes].reverse().find(s=>s.gone==null&&s.im===ci);
+$('b-undo').onclick=()=>{const s=lastHere();if(s)s.gone=now()};
+
+/* ---------- 自動字幕（瀏覽器語音辨識） ---------- */
+function startSR(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  sr=null;srDead=!SR||level>=1;srFails=0;if(srDead)return;
+  sr=new SR();sr.lang='zh-TW';sr.continuous=true;sr.interimResults=true;
+  sr.onresult=e=>{
+    if(mode!=='rec'&&mode!=='wait')return;
+    let it='';
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const r=e.results[i],tx=r[0].transcript.trim();
+      if(r.isFinal){const t1=mode==='rec'?now():dur;if(tx)segs.push({t0:interim?interim.t0:t1,t1,text:tx,snaps:[...(interim?interim.snaps:[]),[t1,tx.length]]});interim=null}
+      else it+=tx;
+    }
+    if(it){const t=now();interim=interim?{...interim,text:it}:{t0:t,text:it,snaps:[]};interim.snaps.push([t,it.length])}
+  };
+  sr.onerror=e=>{if(['not-allowed','service-not-allowed','audio-capture','language-not-supported'].includes(e.error))srDead=true;else if(e.error!=='no-speech'&&e.error!=='aborted')srFails++};
+  sr.onend=()=>{
+    if(mode==='rec'&&!srDead&&!paused){
+      if(performance.now()-srStarted<1500)srFails++;
+      if(srFails>=3){srDead=true;return}
+      srStarted=performance.now();try{sr.start()}catch{srDead=true}
+    }else if(srDone)srDone();
+  };
+  srStarted=performance.now();try{sr.start()}catch{srDead=true}
+}
+function stopSR(){return new Promise(r=>{if(!sr||srDead)return r();srDone=r;setTimeout(r,1500);try{sr.stop()}catch{r()}})}
+
+/* ---------- 2. 錄音 ---------- */
+function micWhy(e){
+  const n=(e&&e.name)||'';
+  if(framed)return '現在是在預覽視窗裡開啟，這裡不能用麥克風。請把檔案下載到電腦，再用 Chrome 直接開啟那個檔案。';
+  if(n==='NotFoundError'||n==='OverconstrainedError')return '這台電腦找不到麥克風。請接上麥克風或有麥克風的耳機（筆電請確認內建麥克風沒有被停用），再按一次開始。';
+  if(n==='NotReadableError'||n==='AbortError')return '麥克風被別的程式佔用，或被 Windows 擋住了。請關掉正在使用麥克風的程式（例如視訊會議），並到 Windows「設定 → 隱私權與安全性 → 麥克風」確認「讓傳統型應用程式存取麥克風」有開，再按一次開始。';
+  if(n==='NotAllowedError'||n==='SecurityError')return '瀏覽器沒有允許使用麥克風。請點網址列最左邊的圖示，把「麥克風」改成允許，重新整理後再試。如果完全沒有跳出詢問，請到 Windows「設定 → 隱私權與安全性 → 麥克風」確認麥克風存取有開。';
+  return '麥克風打不開（原因代碼：'+(n||'不明')+'）。請把這行字回報給 Claude。';
+}
+/* ---------- 麥克風選擇與測試 ---------- */
+const micSel=$('mic-sel');let testing=null;
+$('raw').checked=LS.get('lyb15_raw')==='1';
+$('raw').onchange=()=>{LS.set('lyb15_raw',$('raw').checked?'1':'0');if(testing)stopTest()};
+async function listMics(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return;
+  let ds=[];try{ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput')}catch{}
+  const want=LS.get('lyb15_mic')||'',named=ds.some(d=>d.label);
+  micSel.textContent='';
+  const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;micSel.append(o)};
+  add('','系統預設的麥克風');
+  if(named)ds.filter(d=>d.deviceId&&d.deviceId!=='default'&&d.deviceId!=='communications').forEach(d=>add(d.deviceId,d.label||'未命名的麥克風'));
+  else add('?','（按「測試麥克風」允許後，才會列出所有麥克風的名稱）');
+  micSel.value=[...micSel.options].some(o=>o.value===want)?want:'';
+}
+micSel.onchange=()=>{if(micSel.value==='?'){micSel.value='';return}LS.set('lyb15_mic',micSel.value);if(testing)stopTest()};
+function micAsk(){
+  const raw=$('raw').checked,id=micSel.value&&micSel.value!=='?'?micSel.value:'';
+  return {audio:{...(id&&{deviceId:{exact:id}}),echoCancellation:!raw,noiseSuppression:!raw,autoGainControl:!raw}};
+}
+function micInfo(stream){
+  const t=stream.getAudioTracks()[0],st=t&&t.getSettings?t.getSettings():{};
+  $('mic-now').textContent='目前使用：'+((t&&t.label)||'不明')+(st.channelCount?`（${st.channelCount} 聲道）`:'')
+    +(micSel.value?'。注意：自動字幕固定用 Chrome 設定裡的預設麥克風，選別支時字幕可能收不到，請到 Chrome 設定 → 隱私權和安全性 → 網站設定 → 麥克風，把預設也改成這一支。':'');
+}
+function stopTest(){if(!testing)return;testing.getTracks().forEach(t=>t.stop());testing=null;closeVu();vuAn=null;$('b-test').textContent='測試麥克風';$('vu2').firstChild.style.width='0'}
+$('b-test').onclick=async()=>{
+  if(testing){stopTest();return}
+  try{testing=await navigator.mediaDevices.getUserMedia(micAsk())}catch(e){$('mic-now').textContent=micWhy(e);return}
+  micInfo(testing);const keep=micSel.value;await listMics();micSel.value=keep;
+  meter(testing,'vu2');$('b-test').textContent='停止測試';
+  const loop=()=>{if(!testing)return;vu();requestAnimationFrame(loop)};loop();
+  setTimeout(()=>{if(testing)stopTest()},20000);
+};
+if(navigator.mediaDevices&&navigator.mediaDevices.addEventListener)navigator.mediaDevices.addEventListener('devicechange',listMics);
+listMics();
+async function start(){
+  stopTest();$('micbox').open=false;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){
+    say(framed?micWhy():'這裡不能錄音。請用 Chrome 或 Safari 直接開啟這個網址（不要在 LINE 裡面開），而且網址要是 https。');return}
+  LS.set('lyb15_run','1');say('');paused=0;pauseUI();$('b-start').disabled=true;strokes=[];segs=[];switches=[];i0=ci;interim=null;t0=performance.now();
+  startSR();
+  try{mic=await navigator.mediaDevices.getUserMedia(micAsk());micInfo(mic);listMics()}
+  catch(e){srDead=true;try{sr&&sr.abort()}catch{}$('b-start').disabled=false;LS.set('lyb15_run','0');say(micWhy(e));return}
+  meter(mic,'vu');
+  rec=new MediaRecorder(mic,{audioBitsPerSecond:96e3});chunks=[]; /* 只錄聲音；影片在講完後另外製作 */
+  rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);rec.onstop=finish;
+  rec.start(1000);t0=performance.now();segs=[];interim=null;setMode('rec');$('b-start').disabled=false;
+  try{wake=await navigator.wakeLock.request('screen')}catch{}
+  tick();
+}
+let vuAc=null,vuAn=null,vuBuf=null,vuLow=0,vuEl='vu';
+function closeVu(){const c=vuAc;vuAc=null;if(c&&c.state!=='closed')c.close().catch(()=>{})}
+function meter(stream,el){
+  vuEl=el;closeVu();
+  try{vuAc=new (window.AudioContext||window.webkitAudioContext)();vuAn=vuAc.createAnalyser();vuAn.fftSize=1024;vuBuf=new Float32Array(vuAn.fftSize);vuAc.createMediaStreamSource(stream).connect(vuAn);vuAc.resume().catch(()=>{});vuLow=0}catch{vuAn=null}
+}
+function vu(){
+  if(!vuAn)return;vuAn.getFloatTimeDomainData(vuBuf);let m=0;for(const v of vuBuf)m=Math.max(m,Math.abs(v));
+  $(vuEl).firstChild.style.width=Math.min(100,Math.max(0,(20*Math.log10(m+1e-6)+60)/60*100))+'%';
+  vuLow=m<0.02&&!paused&&mode==='rec'?vuLow+1:0;
+  if(vuLow===240)say('麥克風幾乎收不到聲音（'+$('mic-now').textContent.replace(/^目前使用：/,'').split('。')[0]+'）。可以按「取消重錄」，打開下方「麥克風設定」換一支試試。');
+  if(vuLow===0&&$('msg').textContent.startsWith('麥克風幾乎'))say('');
+}
+function tick(){
+  if(mode!=='rec')return;
+  const t=now();paint(ctx,t,true,true);vu();$('clock').textContent=fmt(t)+(paused?' 暫停':'');$('b-undo').disabled=!lastHere();
+  requestAnimationFrame(tick);
+}
+function release(){mic.getTracks().forEach(t=>t.stop());closeVu();vuAn=null;try{wake&&wake.release()}catch{}}
+function stop(){
+  if(mode!=='rec')return;
+  dur=now();cur=null;setMode('wait');
+  if(paused){paused=0;pauseUI()}
+  rec.stop();release();
+}
+/* 暫停：聲音、計時、字幕都停住，影片裡不會有這段空白；暫停中可以換圖，但不能畫圈 */
+function pauseUI(){$('b-pause').textContent=paused?'繼續':'暫停';$('dot').classList.toggle('off',!!paused);$('b-pause').classList.toggle('pri',!!paused);$('b-stop').classList.toggle('pri',!paused)}
+function pause(){
+  if(mode!=='rec')return;
+  if(!paused){
+    cur=null;paused=performance.now();try{rec.pause()}catch{}
+    try{sr&&!srDead&&sr.stop()}catch{}
+    if(interim&&interim.text){segs.push({t0:interim.t0,t1:now(),text:interim.text,snaps:interim.snaps});interim=null}
+    say('已暫停。這段時間不會錄進去，調整好再按「繼續」。');
+  }else{
+    t0+=performance.now()-paused;paused=0;try{rec.resume()}catch{}
+    if(sr&&!srDead){srStarted=performance.now();try{sr.start()}catch{}}
+    say('');
+  }
+  pauseUI();
+}
+/* 取消：這段錄音整個丟掉，回到開始前（圖片保留） */
+let cancelArm=0;
+function cancel(){
+  if(mode!=='rec')return;
+  const b=$('b-cancel');
+  if(!cancelArm){cancelArm=setTimeout(()=>{cancelArm=0;b.textContent='取消重錄'},3000);b.textContent='確定丟掉這段？';return}
+  clearTimeout(cancelArm);cancelArm=0;b.textContent='取消重錄';
+  rec.onstop=null;try{rec.stop()}catch{}release();
+  try{sr&&sr.abort()}catch{}sr=null;
+  paused=0;pauseUI();LS.set('lyb15_run','0');
+  view(i0);say('已取消，剛才那段沒有保存。準備好再按「開始錄音」。');
+}
+$('b-pause').onclick=pause;$('b-cancel').onclick=cancel;
+/* 依時間排好的「換到哪張圖」和「第幾圈」；快速翻過去、沒停留的圖不算 */
+function timeline(){
+  const all=[{k:'img',im:i0,t:0},...switches.map(s=>({k:'img',im:s.i,t:s.t})),...live().map(s=>({k:'mark',n:s.n,im:s.im,t:s.pts[0].t}))]
+    .sort((a,b)=>a.t-b.t);
+  return all.filter((r,i)=>!(r.k==='img'&&all[i+1]&&all[i+1].k==='img'&&all[i+1].t-r.t<1500)).map(r=>({...r,text:''}));
+}
+async function finish(){
+  LS.set('lyb15_run','0');
+  await stopSR();
+  if(interim&&interim.text){segs.push({t0:interim.t0,t1:dur,text:interim.text,snaps:interim.snaps})}
+  interim=null;sr=null;
+  srcBlob=new Blob(chunks,{type:(rec.mimeType||'audio/webm').split(';')[0]});outBlob=null;
+  autoSubs=segs.length>0;
+  if(autoSubs)segs=splitSegs(segs,timeline().map(r=>r.t).filter(t=>t>0));
+  if(!autoSubs){
+    let tl=timeline();
+    if(tl[1]&&tl[1].k==='mark'&&tl[1].t<2000)tl=tl.slice(1);
+    segs=tl.map((r,i)=>({t0:r.t,t1:(tl[i+1]?tl[i+1].t:dur+1)-1,text:'',hold:true,
+      ph:r.k==='mark'?`第 ${r.n} 圈的說明`:multi()?`圖 ${r.im+1} 的說明`:'開頭的說明'}));
+  }
+  const d=new Date(),z=n=>String(n).padStart(2,'0');
+  stamp=`${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`;
+  when=`${d.getFullYear()}/${z(d.getMonth()+1)}/${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`;
+  await exportVideo();buildDone();
+}
+$('b-start').onclick=start;$('b-stop').onclick=stop;
+$('b-swap').onclick=$('b-new').onclick=reset;
+$('b-again').onclick=$('b-again2').onclick=()=>{$('out').pause();view(i0)};
+/* 錄另一張圖：清掉這次的圖，直接打開選圖 */
+$('b-other').onclick=()=>{$('out').pause();reset();$('f').click()};
+
+/* ---------- 3. 成品 ---------- */
+const ext=()=>outBlob&&outBlob.type.includes('mp4')?'mp4':'webm';
+const vFile=()=>new File([outBlob],`memo_${stamp}.${ext()}`,{type:outBlob.type});
+const sFile=()=>new File([sumBlob],`memo_${stamp}_summary.jpg`,{type:'image/jpeg'});
+function setVideo(){const v=$('out');if(v.src)URL.revokeObjectURL(v.src);v.hidden=!outBlob;$('b-save-v').disabled=!outBlob;if(outBlob)v.src=URL.createObjectURL(outBlob)}
+function grow(ta){ta.style.height='auto';ta.style.height=ta.scrollHeight+2+'px'}
+function buildDone(){
+  setVideo();
+  $('fmt-note').textContent=!outBlob?'影片沒有做成功，總圖和文字稿還是可以用。請把這個情況回報給 Claude。':ext()==='mp4'?'':'這個瀏覽器做不出 MP4，只能輸出 WebM 格式，LINE 可能無法直接播放。'+(why?'（原因：'+why+'）':'');
+  $('sub-note').textContent=autoSubs?'自動辨識的字幕，有錯字可以直接改。改完按下面的按鈕重做影片。'
+    :level>=1?'自動字幕目前是關閉的（上次錄音時瀏覽器當掉，先關掉以求穩定）。想要字幕可以在下面補幾個字，再重做影片。':'這次沒有自動字幕（這個瀏覽器在錄音時無法同時做語音辨識）。想要字幕可以在下面補幾個字，再重做影片。';
+  const box=$('segs');box.textContent='';
+  segs.forEach((g,i)=>{
+    const d=document.createElement('div'),tm=document.createElement('time'),ta=document.createElement('textarea');
+    d.className='seg';tm.textContent=fmt(g.t0);ta.rows=1;ta.id='seg'+i;ta.value=g.text;
+    ta.placeholder=g.ph||'說明';ta.setAttribute('aria-label',`${fmt(g.t0)} 的字幕`);
+    ta.oninput=()=>{g.text=ta.value;grow(ta);$('b-redo').disabled=false;refresh()};
+    d.append(tm,ta);box.append(d);
+  });
+  $('b-redo').disabled=true;
+  let ok=false;try{ok=outBlob&&navigator.canShare&&navigator.canShare({files:[vFile()]})}catch{}
+  /* 手機用系統分享；電腦用拖曳（Windows 的分享到電腦版 LINE 收不到檔案） */
+  const share=ok&&mobile;
+  $('b-share-v').hidden=$('b-share-s').hidden=!share;
+  $('pc-note').hidden=mobile||!outBlob;
+  $('b-copy-s').hidden=mobile||!(navigator.clipboard&&window.ClipboardItem);
+  $('b-save-v').classList.toggle('pri',!share);
+  refresh(true);setMode('idle');show('done');
+  box.querySelectorAll('textarea').forEach(grow);
+}
+/* 一口氣講很長時，語音辨識常給一整段。依「講到哪個字時圈了哪一圈、換了哪張圖」把它切開，
+   每一圈就有自己的說明。字的時間用辨識過程中文字長出來的速度推算，沒有就平均分配；切點會靠向附近的標點。 */
+function splitSegs(list,cuts){
+  const out=[],P='，。、？！；,.?!; ';
+  for(const g of list){
+    const text=g.text,L=text.length,cs=cuts.filter(c=>c>g.t0+300&&c<g.t1-300);
+    if(!cs.length||L<4){out.push(g);continue}
+    const sn=(g.snaps||[]).filter(x=>x[1]>0),last=sn.length?sn[sn.length-1][1]:0;
+    const at=T=>{
+      if(sn.length>1&&last){
+        const k=sn.findIndex(x=>x[0]>=T);
+        if(k<=0)return k===0?Math.round(sn[0][1]*L/last*(T-g.t0)/Math.max(1,sn[0][0]-g.t0)):L;
+        const [ta,la]=sn[k-1],[tb,lb]=sn[k],f=(T-ta)/Math.max(1,tb-ta);
+        return Math.round((la+(lb-la)*f)*L/last);
+      }
+      return Math.round((T-g.t0)/(g.t1-g.t0)*L);
+    };
+    let from=0,tStart=g.t0;
+    for(const T of cs){
+      let i=Math.max(from,Math.min(L,at(T))),best=-1;
+      for(let d=0;d<=5&&best<0;d++)for(const j of [i-d,i+d])if(best<0&&j>from&&j<L&&P.includes(text[j-1]))best=j;
+      if(best>=0)i=best;
+      const piece=text.slice(from,i).replace(/^[，。、,.\s]+/,'').replace(/[，、,\s]+$/,'').trim();
+      if(piece)out.push({t0:tStart,t1:T-1,text:piece});
+      from=i;tStart=T;
+    }
+    const rest=text.slice(from).replace(/^[，。、,.\s]+/,'').replace(/[，、,\s]+$/,'').trim();
+    if(rest)out.push({t0:tStart,t1:g.t1,text:rest});
+  }
+  return out;
+}
+function rows(){
+  const out=timeline();
+  for(const g of segs){const tx=g.text.trim();if(!tx)continue;const m=(g.t0+g.t1)/2;let k=0;out.forEach((r,i)=>{if(r.t<=m)k=i});out[k].text+=(out[k].text?'，':'')+tx}
+  return out.filter(r=>r.k==='mark'||r.text||multi());
+}
+const usedImgs=R=>{const u=[...new Set(R.map(r=>r.im))];return u.length?u:[i0]};
+const rowText=r=>r.k==='mark'?`${mark(r.n)} ${r.text||'（沒有說明）'}`:(multi()?`【圖 ${r.im+1}】`:'')+r.text;
+function transcript(){
+  const R=rows();
+  return [`留言板 ${when}　長度 ${fmt(dur)}　${multi()?`圖 ${usedImgs(R).length} 張　`:''}標記 ${live().length} 處`,
+    ...R.map(r=>r.k==='mark'?`${mark(r.n)} ${fmt(r.t)}　${r.text||'（沒有說明）'}`:(multi()?`【圖 ${r.im+1}】${fmt(r.t)}　`:'')+r.text)].join('\n');
+}
+function summary(){
+  const R=rows(),used=usedImgs(R),c=document.createElement('canvas'),x=c.getContext('2d');
+  const fs=Math.round(Math.max(22,W/28)),lh=fs*1.5,pad=Math.round(fs*1.2),gap=used.length>1?Math.round(W/50):0;
+  x.font=`${fs}px ${FONT}`;
+  const lines=[];R.forEach(r=>lines.push(...wrap(x,rowText(r),W-pad*2)));
+  const top=used.length*H+(used.length-1)*gap;
+  c.width=W;c.height=top+(lines.length?Math.round(lines.length*lh+pad*2):0);
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  used.forEach((im,j)=>{x.save();x.translate(0,j*(H+gap));paint(x,Infinity,false,false,im);x.restore()});
+  x.font=`${fs}px ${FONT}`;x.fillStyle='#111';x.textAlign='left';x.textBaseline='middle';
+  lines.forEach((l,i)=>x.fillText(l,pad,top+pad+lh*(i+.5)));
+  c.toBlob(b=>{sumBlob=b;const im=$('sum');if(im.src)URL.revokeObjectURL(im.src);im.src=URL.createObjectURL(b)},'image/jpeg',.9);
+}
+function refresh(nowFlag){$('txt').textContent=transcript();clearTimeout(sumTimer);nowFlag?summary():sumTimer=setTimeout(summary,350)}
+function save(f){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+async function share(f){try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError')save(f)}}
+$('b-save-v').onclick=()=>save(vFile());
+$('b-copy-s').onclick=async()=>{
+  const b=$('b-copy-s');if(!sumBlob)return;
+  try{
+    const png=await new Promise(r=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=im.naturalWidth;c.height=im.naturalHeight;c.getContext('2d').drawImage(im,0,0);c.toBlob(r,'image/png')};im.src=$('sum').src});
+    await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);b.textContent='已複製，到 LINE 按 Ctrl+V';
+  }catch{b.textContent='這個瀏覽器不能複製圖片，請用下載'}
+  setTimeout(()=>b.textContent='複製總圖（可直接貼到 LINE）',2500);
+};$('b-share-v').onclick=()=>share(vFile());
+$('b-save-s').onclick=()=>sumBlob&&save(sFile());$('b-share-s').onclick=()=>sumBlob&&share(sFile());
+$('b-copy').onclick=async()=>{
+  const b=$('b-copy');
+  try{await navigator.clipboard.writeText(transcript());b.textContent='已複製'}
+  catch{const r=document.createRange();r.selectNodeContents($('txt'));const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='已選取，請按複製'}
+  setTimeout(()=>b.textContent='複製文字稿',1800);
+};
+
+/* ---------- 製作影片 ----------
+   快的做法：用瀏覽器的 WebCodecs 把每一格畫面和聲音直接編成 MP4（H.264+AAC），幾秒就好。
+   做不到時的備用：照原本長度重播一次、即時錄下來（Safari 得到 MP4，其他得到 WebM）。 */
+const TEST=location.hash==='#test';let why='';
+const recOpts=()=>({...(mime&&{mimeType:mime}),videoBitsPerSecond:6e5,audioBitsPerSecond:64e3});
+async function pickCodecs(){
+  if(!window.VideoEncoder||!window.AudioEncoder||!window.VideoFrame||!window.AudioData||!window.Mp4Muxer){why='瀏覽器沒有 WebCodecs';return null}
+  let v=null;
+  for(const codec of ['avc1.640028','avc1.4d0028','avc1.42E028','avc1.42001f']){
+    const c={codec,width:W,height:H,bitrate:8e5,framerate:10,avc:{format:'avc'}};
+    try{if((await VideoEncoder.isConfigSupported(c)).supported){v=c;break}}catch{}
+  }
+  if(!v){why='沒有 H.264 編碼器';return null}
+  /* Windows 內建的 AAC 編碼器只接受幾種固定的位元率和聲道組合，所以逐一試 */
+  for(const codec of ['mp4a.40.2',...(TEST?['opus']:[])])for(const numberOfChannels of [1,2])for(const bitrate of [96000,128000,160000,192000,64000]){
+    const a={codec,sampleRate:48000,numberOfChannels,bitrate};
+    try{if((await AudioEncoder.isConfigSupported(a)).supported)return {v,a}}catch{}
+  }
+  why='沒有可用的 AAC 編碼設定';return null;
+}
+/* 畫面交給編碼器的方式。Windows 的硬體 H.264 編碼器不收畫布直接給的 RGBA 畫面（會報 Unexpected frame format），
+   所以先自己轉成 I420（影片通用的 YUV 格式）；聲音也準備兩種格式。各種組合先用 0.3 秒試做，成功的才拿來做整支。 */
+const WAYS=[
+  {frame:'i420',hw:'no-preference',aud:'f32-planar'},
+  {frame:'i420',hw:'prefer-software',aud:'f32-planar'},
+  {frame:'i420',hw:'no-preference',aud:'s16'},
+  {frame:'i420',hw:'prefer-software',aud:'s16'},
+  {frame:'rgba',hw:'prefer-software',aud:'s16'},
+  {frame:'rgba',hw:'no-preference',aud:'f32-planar'},
+];
+let goodWay=null;
+const CS={primaries:'smpte170m',transfer:'smpte170m',matrix:'smpte170m',fullRange:false};
+function toI420(x){
+  const d=x.getImageData(0,0,W,H).data,ys=W*H,cw=W>>1,ch=H>>1,out=new Uint8Array(ys+2*cw*ch);
+  for(let i=0,p=0;i<ys;i++,p+=4)out[i]=((66*d[p]+129*d[p+1]+25*d[p+2]+128)>>8)+16;
+  let u=ys,v=ys+cw*ch;
+  for(let y=0;y<H;y+=2)for(let X=0;X<W;X+=2){
+    const a=(y*W+X)*4,b=a+W*4;
+    const R=(d[a]+d[a+4]+d[b]+d[b+4])>>2,G=(d[a+1]+d[a+5]+d[b+1]+d[b+5])>>2,B=(d[a+2]+d[a+6]+d[b+2]+d[b+6])>>2;
+    out[u++]=((-38*R-74*G+112*B+128)>>8)+128;out[v++]=((112*R-94*G-18*B+128)>>8)+128;
+  }
+  return out;
+}
+function makeFrame(c,x,way,t,fps){
+  const o={timestamp:Math.round(t*1000),duration:Math.round(1e6/fps)};
+  if(way.frame==='rgba')return new VideoFrame(c,o);
+  return new VideoFrame(toI420(x),{...o,format:'I420',codedWidth:W,codedHeight:H,colorSpace:CS});
+}
+function makeAudio(part,o,sr,nch,way){
+  const n=part.length,ts=Math.round(o/sr*1e6);
+  if(way.aud==='s16'){
+    const data=new Int16Array(n*nch);
+    for(let i=0;i<n;i++){const v=Math.max(-1,Math.min(1,part[i]))*32767|0;for(let k=0;k<nch;k++)data[i*nch+k]=v}
+    return new AudioData({format:'s16',sampleRate:sr,numberOfFrames:n,numberOfChannels:nch,timestamp:ts,data});
+  }
+  const data=new Float32Array(n*nch);for(let k=0;k<nch;k++)data.set(part,k*n);
+  return new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:n,numberOfChannels:nch,timestamp:ts,data});
+}
+async function decodeVoice(){
+  const AC=window.AudioContext||window.webkitAudioContext,ac=new AC({sampleRate:48000});
+  let buf;try{buf=await ac.decodeAudioData(await srcBlob.arrayBuffer())}finally{try{ac.close()}catch{}}
+  const pcm=new Float32Array(buf.length);
+  for(let c=0;c<buf.numberOfChannels;c++){const d=buf.getChannelData(c);for(let i=0;i<d.length;i++)pcm[i]+=d[i]/buf.numberOfChannels}
+  /* 聲音太小就自動放大（最多 20 倍），讓手機外放也聽得清楚 */
+  let pk=0;for(let i=0;i<pcm.length;i++){const a=Math.abs(pcm[i]);if(a>pk)pk=a}
+  if(pk>0.0005&&pk<0.5){const g=Math.min(0.89/pk,20);for(let i=0;i<pcm.length;i++)pcm[i]*=g}
+  return {pcm,sr:buf.sampleRate,ms:buf.duration*1000};
+}
+/* 試做或正式做都走這裡；secs 有給就是試做那麼長 */
+async function encode(cfg,way,voice,tell,secs){
+  const {pcm,sr}=voice,nch=cfg.a.numberOfChannels,fps=10;
+  const total=secs?secs*1000:Math.max(dur,voice.ms),N=Math.max(2,Math.ceil(total/1000*fps));
+  const mux=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',firstTimestampBehavior:'offset',
+    video:{codec:'avc',width:W,height:H,frameRate:fps},audio:{codec:cfg.a.codec==='opus'?'opus':'aac',numberOfChannels:nch,sampleRate:sr}});
+  let err=null,vOut=0,aOut=0;
+  const ve=new VideoEncoder({output:(c,m)=>{vOut++;mux.addVideoChunk(c,m)},error:e=>err=e});
+  const ae=new AudioEncoder({output:(c,m)=>{aOut++;mux.addAudioChunk(c,m)},error:e=>err=e});
+  try{
+    ve.configure({...cfg.v,hardwareAcceleration:way.hw});ae.configure({...cfg.a,sampleRate:sr});
+    const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{alpha:false,willReadFrequently:true});
+    for(let i=0;i<N;i++){
+      if(err)throw err;
+      const t=i*1000/fps;paint(x,t,true,false);
+      const f=makeFrame(c,x,way,t,fps);ve.encode(f,{keyFrame:i%30===0});f.close();
+      if(tell&&(ve.encodeQueueSize>4||i%10===0)){tell(i/N*.9);await new Promise(r=>setTimeout(r,ve.encodeQueueSize>4?30:0))}
+    }
+    const end=secs?Math.min(pcm.length,Math.round(secs*sr)):pcm.length;
+    for(let o=0;o<end;o+=4800){const d=makeAudio(pcm.subarray(o,Math.min(end,o+4800)),o,sr,nch,way);ae.encode(d);d.close()}
+    await ve.flush();await ae.flush();
+    if(err)throw err;
+    if(!vOut||(end>0&&!aOut))throw new Error('編碼器沒有產出資料');
+    mux.finalize();
+  }finally{try{ve.state!=='closed'&&ve.close()}catch{}try{ae.state!=='closed'&&ae.close()}catch{}}
+  tell&&tell(1);
+  return new Blob([mux.target.buffer],{type:'video/mp4'});
+}
+async function fastExport(cfg,tell){
+  const voice=await decodeVoice(),errs=[];
+  const ways=goodWay?[goodWay,...WAYS.filter(w=>w!==goodWay)]:WAYS;
+  for(const way of ways){
+    if(way!==goodWay){
+      try{await encode(cfg,way,voice,null,0.3)}
+      catch(e){errs.push(`${way.frame}/${way.hw==='prefer-software'?'軟體':'預設'}/${way.aud}：${e&&e.message||e}`);continue}
+    }
+    try{const b=await encode(cfg,way,voice,tell);goodWay=way;console.info('MP4 方式',way);return b}
+    catch(e){errs.push(`${way.frame}/${way.hw}/${way.aud}（整支）：${e&&e.message||e}`);if(way===goodWay)goodWay=null}
+  }
+  throw new Error(errs.join('｜'));
+}
+function slowExport(tell){
+  return new Promise((res,rej)=>{
+    const v=document.createElement('video');v.playsInline=true;v.src=URL.createObjectURL(srcBlob);
+    let ac=null,r=null,over=false;
+    const fin=(b,e)=>{if(over)return;over=true;try{ac&&ac.close()}catch{}URL.revokeObjectURL(v.src);b?res(b):rej(e||new Error('export'))};
+    (async()=>{
+      mime=MIMES.find(m=>MediaRecorder.isTypeSupported(m))||'';
+      ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
+      const dest=ac.createMediaStreamDestination();ac.createMediaElementSource(v).connect(dest);
+      const stream=new MediaStream([...cv.captureStream(15).getVideoTracks(),...dest.stream.getAudioTracks()]);
+      r=new MediaRecorder(stream,recOpts());const ch=[];
+      r.ondataavailable=e=>e.data.size&&ch.push(e.data);
+      r.onstop=()=>fin(new Blob(ch,{type:(mime||r.mimeType||'video/webm').split(';')[0]}));
+      const end=()=>{if(r.state!=='inactive')r.stop()};
+      v.onended=end;v.onerror=()=>{end();fin(null)};
+      paint(ctx,0,true,false);r.start(1000);await v.play();
+      setTimeout(end,dur+4000);
+      const step=()=>{if(r.state==='inactive')return;const t=v.currentTime*1000;paint(ctx,t,true,false);tell(Math.min(1,t/dur),t);requestAnimationFrame(step)};step();
+    })().catch(e=>{try{r&&r.state!=='inactive'&&r.stop()}catch{}fin(null,e)});
+  });
+}
+async function exportVideo(){
+  say('');show('work');setMode('render');
+  const bar=$('bar-render');bar.textContent='製作影片中…';
+  let blob=null;why='';
+  const cfg=await pickCodecs();
+  if(cfg){try{blob=await fastExport(cfg,p=>bar.textContent=`製作影片中 ${Math.round(p*100)}%`)}catch(e){why='轉檔失敗：'+(e&&e.message||e)+'｜'+cfg.v.codec+' '+cfg.a.numberOfChannels+'聲道 '+cfg.a.bitrate;console.warn(e);blob=null}}
+  if(!blob){try{blob=await slowExport((p,t)=>bar.textContent=`製作影片中 ${fmt(t||0)} / ${fmt(dur)}，請先停在這一頁`)}catch(e){console.warn(e)}}
+  if(blob)outBlob=blob;
+  paint(ctx,Infinity,false);
+  return !!blob;
+}
+async function redo(){
+  $('b-redo').disabled=true;$('out').pause();
+  const ok=await exportVideo();
+  if(ok)setVideo();else{$('b-redo').disabled=false;$('sub-note').textContent='重做影片沒有成功，原本的影片還在。可以再按一次試試。'}
+  setMode('idle');show('done');$('segs').querySelectorAll('textarea').forEach(grow);
+}
+$('b-redo').onclick=redo;
+setMode('idle');
+}
+</script>
+</body>
+</html>
