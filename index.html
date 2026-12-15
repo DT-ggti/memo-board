@@ -52,7 +52,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
 </head>
 <body>
 <main>
-<header><svg width="30" height="30" viewBox="14 10 72 76" aria-hidden="true" style="align-self:center;flex:none"><path fill-rule="evenodd" fill="#0EA371" d="M26 14 H46 A34 34 0 0 1 46 82 H26 A6 6 0 0 1 20 76 V20 A6 6 0 0 1 26 14 Z M30 30 H62 V39 H50.5 V70 H41.5 V39 H30 Z"/></svg><h1>留言板</h1><span>看圖說話，邊講邊圈　第 19 版</span></header>
+<header><svg width="30" height="30" viewBox="14 10 72 76" aria-hidden="true" style="align-self:center;flex:none"><path fill-rule="evenodd" fill="#0EA371" d="M26 14 H46 A34 34 0 0 1 46 82 H26 A6 6 0 0 1 20 76 V20 A6 6 0 0 1 26 14 Z M30 30 H62 V39 H50.5 V70 H41.5 V39 H30 Z"/></svg><h1>留言板</h1><span>看圖說話，邊講邊圈　第 20 版</span></header>
 
 <section id="s-pick">
   <div id="drop">
@@ -81,7 +81,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
         <button id="b-test">測試麥克風</button>
         <span class="vu" id="vu2"><i></i></span>
       </div>
-      <label class="chk"><input type="checkbox" id="brand"> 影片加上 DreamTower 標記（右上角小標，結尾 1.5 秒品牌卡）</label>
+      <label class="chk"><input type="checkbox" id="brand"> 影片和總圖加上 Logo（半透明，放在角落）</label>
       <label class="chk"><input type="checkbox" id="raw"> 原音模式（用混音器、錄音介面時勾選：關掉瀏覽器的降噪、回音消除和自動音量）</label>
       <p class="hint" id="mic-now"></p>
     </details>
@@ -162,9 +162,9 @@ const MIMES=[...(safari?['video/mp4']:[]),'video/webm;codecs=vp9,opus','video/we
 const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 /* 自我保護：如果上次錄音到一半瀏覽器當掉，下次自動關掉可疑的功能（先關自動字幕，再不行改用 WebM） */
 const LS={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
-let level=+LS.get('lyb19_level')||0;
-if(LS.get('lyb19_run')==='1'){level=1;LS.set('lyb19_level',level);LS.set('lyb19_run','0')}
-addEventListener('pagehide',()=>LS.set('lyb19_run','0'));
+let level=+LS.get('lyb20_level')||0;
+if(LS.get('lyb20_run')==='1'){level=1;LS.set('lyb20_level',level);LS.set('lyb20_run','0')}
+addEventListener('pagehide',()=>LS.set('lyb20_run','0'));
 let framed=false;try{framed=self!==top}catch{framed=true}
 
 /* imgs：每張圖都先畫成同樣大小的畫面；ci：現在看的那張；i0：錄音開始時的那張；switches：錄音中換圖的時間點 */
@@ -239,7 +239,7 @@ if(framed){const w=document.createElement('p');w.className='warn';w.textContent=
 if(level>0){
   const w=document.createElement('p'),b=document.createElement('button');w.className='warn';
   w.textContent='上次錄音時瀏覽器當掉了，這次先關掉「自動字幕」再試。';
-  b.textContent='恢復完整功能';b.onclick=()=>{LS.set('lyb19_level','0');location.reload()};
+  b.textContent='恢復完整功能';b.onclick=()=>{LS.set('lyb20_level','0');location.reload()};
   $('drop').append(w,b);
 }
 addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});
@@ -274,28 +274,12 @@ const toImg=(X,Y)=>({x:cv0.cx+(X-W/2)/cv0.s,y:cv0.cy+(Y-H/2)/cv0.s});
 /* ---------- 品牌標記 ---------- */
 const LOGO=new Path2D('M26 14 H46 A34 34 0 0 1 46 82 H26 A6 6 0 0 1 20 76 V20 A6 6 0 0 1 26 14 Z M30 30 H62 V39 H50.5 V70 H41.5 V39 H30 Z'),GREEN='#0EA371';
 const brandOn=()=>$('brand').checked;
-function drawLogo(c,x,y,size,col){c.save();c.translate(x,y);c.scale(size/96,size/96);c.translate(-20,-14);c.fillStyle=col||GREEN;c.fill(LOGO,'evenodd');c.restore()}
-/* 右上角小標：綠色 D 字＋DreamTower */
+function drawLogo(c,x,y,size,col,edge){c.save();c.translate(x,y);c.scale(size/96,size/96);c.translate(-20,-14);if(edge){c.strokeStyle='#fff';c.lineWidth=6;c.lineJoin='round';c.stroke(LOGO)}c.fillStyle=col||GREEN;c.fill(LOGO,'evenodd');c.restore()}
+/* 影片右上角：只放 Logo，半透明 */
 function badge(c){
-  const fs=Math.round(subFs()*.56),m=Math.round(fs*.7),ms=fs*1.35,tx='DreamTower';
-  c.font=`700 ${fs}px ${FONT}`;const tw=c.measureText(tx).width,h=fs*1.9,w=ms*.62+fs*.5+tw+fs*.9;
-  const x=W-m-w,y=m;
-  c.fillStyle='rgba(0,0,0,.55)';c.beginPath();c.roundRect?c.roundRect(x,y,w,h,h/2):c.rect(x,y,w,h);c.fill();
-  drawLogo(c,x+fs*.55,y+(h-ms)/2,ms);
-  c.fillStyle='#fff';c.textAlign='left';c.textBaseline='middle';c.fillText(tx,x+fs*.55+ms*.62+fs*.4,y+h/2+1);
-}
-/* 結尾品牌卡 */
-function endCard(c,p){
-  c.fillStyle='#0B1320';c.fillRect(0,0,W,H);
-  c.globalAlpha=Math.min(1,p*4);
-  const u=Math.min(W,H),ms=u*.2,big=Math.round(u*.085),sm=Math.round(u*.036),gap=u*.04;
-  c.font=`700 ${big}px ${FONT}`;const tw=c.measureText('DreamTower').width,bw=ms*.62+gap+tw,x0=(W-bw)/2,cy=H*.44;
-  drawLogo(c,x0,cy-ms/2,ms);
-  c.fillStyle='#fff';c.textAlign='left';c.textBaseline='alphabetic';c.fillText('DreamTower',x0+ms*.62+gap,cy+big*.05);
-  c.font=`600 ${sm}px ${FONT}`;c.fillStyle='#c9ced8';c.textBaseline='top';c.fillText('夢塔股份有限公司',x0+ms*.62+gap+2,cy+big*.3);
-  c.textAlign='center';c.fillStyle='#8b93a3';c.font=`${sm}px ${FONT}`;
-  c.fillText('用「留言板」交代事情　dt-ggti.github.io/memo-board',W/2,H*.78);
-  c.globalAlpha=1;
+  const ms=Math.round(Math.max(28,Math.min(W,H)/14)),m=Math.round(ms*.45);
+  /* 白色細邊讓 Logo 在綠色或深色照片上也看得到 */
+  c.save();c.globalAlpha=.6;drawLogo(c,W-m-ms*.62,m,ms,GREEN,true);c.restore();
 }
 function paint(c,t,sub,isLive,only,vw){
   const k=only==null?imgAt(t):only,v=vw||viewAt(t),S=v.s;
@@ -453,14 +437,14 @@ function micWhy(e){
 }
 /* ---------- 麥克風選擇與測試 ---------- */
 const micSel=$('mic-sel');let testing=null;
-$('raw').checked=LS.get('lyb19_raw')==='1';
-$('brand').checked=LS.get('lyb19_brand')!=='0';
-$('brand').onchange=()=>LS.set('lyb19_brand',$('brand').checked?'1':'0');
-$('raw').onchange=()=>{LS.set('lyb19_raw',$('raw').checked?'1':'0');if(testing)stopTest()};
+$('raw').checked=LS.get('lyb20_raw')==='1';
+$('brand').checked=LS.get('lyb20_brand')!=='0';
+$('brand').onchange=()=>LS.set('lyb20_brand',$('brand').checked?'1':'0');
+$('raw').onchange=()=>{LS.set('lyb20_raw',$('raw').checked?'1':'0');if(testing)stopTest()};
 async function listMics(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return;
   let ds=[];try{ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput')}catch{}
-  const want=LS.get('lyb19_mic')||'',named=ds.some(d=>d.label);
+  const want=LS.get('lyb20_mic')||'',named=ds.some(d=>d.label);
   micSel.textContent='';
   const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;micSel.append(o)};
   add('','系統預設的麥克風');
@@ -468,7 +452,7 @@ async function listMics(){
   else add('?','（按「測試麥克風」允許後，才會列出所有麥克風的名稱）');
   micSel.value=[...micSel.options].some(o=>o.value===want)?want:'';
 }
-micSel.onchange=()=>{if(micSel.value==='?'){micSel.value='';return}LS.set('lyb19_mic',micSel.value);if(testing)stopTest()};
+micSel.onchange=()=>{if(micSel.value==='?'){micSel.value='';return}LS.set('lyb20_mic',micSel.value);if(testing)stopTest()};
 function micAsk(){
   const raw=$('raw').checked,id=micSel.value&&micSel.value!=='?'?micSel.value:'';
   return {audio:{...(id&&{deviceId:{exact:id}}),echoCancellation:!raw,noiseSuppression:!raw,autoGainControl:!raw}};
@@ -493,10 +477,10 @@ async function start(){
   stopTest();$('micbox').open=false;
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){
     say(framed?micWhy():'這裡不能錄音。請用 Chrome 或 Safari 直接開啟這個網址（不要在 LINE 裡面開），而且網址要是 https。');return}
-  LS.set('lyb19_run','1');say('');paused=0;pauseUI();$('b-start').disabled=true;strokes=[];segs=[];switches=[];i0=ci;interim=null;t0=performance.now();
+  LS.set('lyb20_run','1');say('');paused=0;pauseUI();$('b-start').disabled=true;strokes=[];segs=[];switches=[];i0=ci;interim=null;t0=performance.now();
   startSR();
   try{mic=await navigator.mediaDevices.getUserMedia(micAsk());micInfo(mic);listMics()}
-  catch(e){srDead=true;try{sr&&sr.abort()}catch{}$('b-start').disabled=false;LS.set('lyb19_run','0');say(micWhy(e));return}
+  catch(e){srDead=true;try{sr&&sr.abort()}catch{}$('b-start').disabled=false;LS.set('lyb20_run','0');say(micWhy(e));return}
   meter(mic,'vu');
   rec=new MediaRecorder(mic,{audioBitsPerSecond:96e3});chunks=[]; /* 只錄聲音；影片在講完後另外製作 */
   rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);rec.onstop=finish;
@@ -554,7 +538,7 @@ function cancel(){
   clearTimeout(cancelArm);cancelArm=0;b.textContent='取消重錄';
   rec.onstop=null;try{rec.stop()}catch{}release();
   try{sr&&sr.abort()}catch{}sr=null;
-  paused=0;pauseUI();LS.set('lyb19_run','0');
+  paused=0;pauseUI();LS.set('lyb20_run','0');
   view(i0);say('已取消，剛才那段沒有保存。準備好再按「開始錄音」。');
 }
 $('b-pause').onclick=pause;$('b-cancel').onclick=cancel;
@@ -565,7 +549,7 @@ function timeline(){
   return all.filter((r,i)=>!(r.k==='img'&&all[i+1]&&all[i+1].k==='img'&&all[i+1].t-r.t<1500)).map(r=>({...r,text:''}));
 }
 async function finish(){
-  LS.set('lyb19_run','0');
+  LS.set('lyb20_run','0');
   await stopSR();
   if(interim&&interim.text){segs.push({t0:interim.t0,t1:dur,text:interim.text,snaps:interim.snaps})}
   interim=null;sr=null;
@@ -674,8 +658,7 @@ function summary(){
   used.forEach((im,j)=>{x.save();x.translate(0,j*(H+gap));paint(x,Infinity,false,false,im,{s:1,cx:W/2,cy:H/2});x.restore()});
   x.font=`${fs}px ${FONT}`;x.fillStyle='#111';x.textAlign='left';x.textBaseline='middle';
   lines.forEach((l,i)=>x.fillText(l,pad,top+pad+lh*(i+.5)));
-  if(foot){const y=c.height-foot*.5,ms=fs*1.1;x.font=`${Math.round(fs*.7)}px ${FONT}`;x.fillStyle='#8a8f98';x.textAlign='right';
-    const tx='DreamTower 夢塔股份有限公司 · 留言板',tw=x.measureText(tx).width;x.fillText(tx,W-pad,y);drawLogo(x,W-pad-tw-ms*.62-fs*.35,y-ms/2,ms)}
+  if(foot){const ms=fs*1.3;drawLogo(x,W-pad-ms*.62,c.height-foot*.5-ms/2,ms)}
   c.toBlob(b=>{sumBlob=b;const im=$('sum');if(im.src)URL.revokeObjectURL(im.src);im.src=URL.createObjectURL(b)},'image/jpeg',.9);
 }
 function refresh(nowFlag){$('txt').textContent=transcript();clearTimeout(sumTimer);nowFlag?summary():sumTimer=setTimeout(summary,350)}
@@ -791,7 +774,7 @@ async function encode(cfg,way,voice,tell,secs){
   try{
     ve.configure({...cfg.v,hardwareAcceleration:way.hw});ae.configure({...cfg.a,sampleRate:sr});
     const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{alpha:false,willReadFrequently:true});
-    const E=!secs&&brandOn()?Math.round(1.5*fps):0;
+    const E=0;
     for(let i=0;i<N+E;i++){
       if(err)throw err;
       const t=i*1000/fps;if(i<N)paint(x,t,true,false);else endCard(x,(i-N)/E);
