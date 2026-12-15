@@ -51,7 +51,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
 </head>
 <body>
 <main>
-<header><h1>留言板</h1><span>看圖說話，邊講邊圈　第 16 版</span></header>
+<header><h1>留言板</h1><span>看圖說話，邊講邊圈　第 17 版</span></header>
 
 <section id="s-pick">
   <div id="drop">
@@ -156,9 +156,9 @@ const MIMES=[...(safari?['video/mp4']:[]),'video/webm;codecs=vp9,opus','video/we
 const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 /* 自我保護：如果上次錄音到一半瀏覽器當掉，下次自動關掉可疑的功能（先關自動字幕，再不行改用 WebM） */
 const LS={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
-let level=+LS.get('lyb16_level')||0;
-if(LS.get('lyb16_run')==='1'){level=1;LS.set('lyb16_level',level);LS.set('lyb16_run','0')}
-addEventListener('pagehide',()=>LS.set('lyb16_run','0'));
+let level=+LS.get('lyb17_level')||0;
+if(LS.get('lyb17_run')==='1'){level=1;LS.set('lyb17_level',level);LS.set('lyb17_run','0')}
+addEventListener('pagehide',()=>LS.set('lyb17_run','0'));
 let framed=false;try{framed=self!==top}catch{framed=true}
 
 /* imgs：每張圖都先畫成同樣大小的畫面；ci：現在看的那張；i0：錄音開始時的那張；switches：錄音中換圖的時間點 */
@@ -230,7 +230,7 @@ if(framed){const w=document.createElement('p');w.className='warn';w.textContent=
 if(level>0){
   const w=document.createElement('p'),b=document.createElement('button');w.className='warn';
   w.textContent='上次錄音時瀏覽器當掉了，這次先關掉「自動字幕」再試。';
-  b.textContent='恢復完整功能';b.onclick=()=>{LS.set('lyb16_level','0');location.reload()};
+  b.textContent='恢復完整功能';b.onclick=()=>{LS.set('lyb17_level','0');location.reload()};
   $('drop').append(w,b);
 }
 addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});
@@ -264,7 +264,7 @@ function paint(c,t,sub,isLive,only){
     c.strokeStyle='#fff';c.lineWidth=lw+4;c.stroke();
     c.strokeStyle=RED;c.lineWidth=lw;c.stroke();
   }
-  const r=Math.max(18,Math.round(W/38));
+  const r=Math.max(16,Math.round(Math.min(W,H)/42));
   c.font=`700 ${Math.round(r*1.25)}px ${FONT}`;c.textAlign='center';c.textBaseline='middle';
   for(const s of vis){
     const q=s.pts[0],x=clamp(q.x,r+3,W-r-3),y=clamp(q.y,r+3,H-r-3);
@@ -322,7 +322,7 @@ cv.onpointerup=cv.onpointercancel=()=>{if(!cur)return;tapToCircle(cur);cur=null}
 function tapToCircle(s){
   const xs=s.pts.map(p=>p.x),ys=s.pts.map(p=>p.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
   if(Math.max(x1-x0,y1-y0)>Math.max(W,H)*.03)return;
-  const cx=(x0+x1)/2,cy=(y0+y1)/2,R=Math.min(W,H)*.09,t=s.pts[0].t;
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,R=Math.min(W,H)*.05,t=s.pts[0].t;
   s.pts=Array.from({length:33},(_,i)=>({x:cx+R*Math.cos(i/32*6.2832-2.2),y:cy+R*Math.sin(i/32*6.2832-2.2),t:t+i*9}));
 }
 const lastHere=()=>[...strokes].reverse().find(s=>s.gone==null&&s.im===ci);
@@ -366,12 +366,12 @@ function micWhy(e){
 }
 /* ---------- 麥克風選擇與測試 ---------- */
 const micSel=$('mic-sel');let testing=null;
-$('raw').checked=LS.get('lyb16_raw')==='1';
-$('raw').onchange=()=>{LS.set('lyb16_raw',$('raw').checked?'1':'0');if(testing)stopTest()};
+$('raw').checked=LS.get('lyb17_raw')==='1';
+$('raw').onchange=()=>{LS.set('lyb17_raw',$('raw').checked?'1':'0');if(testing)stopTest()};
 async function listMics(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return;
   let ds=[];try{ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput')}catch{}
-  const want=LS.get('lyb16_mic')||'',named=ds.some(d=>d.label);
+  const want=LS.get('lyb17_mic')||'',named=ds.some(d=>d.label);
   micSel.textContent='';
   const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;micSel.append(o)};
   add('','系統預設的麥克風');
@@ -379,7 +379,7 @@ async function listMics(){
   else add('?','（按「測試麥克風」允許後，才會列出所有麥克風的名稱）');
   micSel.value=[...micSel.options].some(o=>o.value===want)?want:'';
 }
-micSel.onchange=()=>{if(micSel.value==='?'){micSel.value='';return}LS.set('lyb16_mic',micSel.value);if(testing)stopTest()};
+micSel.onchange=()=>{if(micSel.value==='?'){micSel.value='';return}LS.set('lyb17_mic',micSel.value);if(testing)stopTest()};
 function micAsk(){
   const raw=$('raw').checked,id=micSel.value&&micSel.value!=='?'?micSel.value:'';
   return {audio:{...(id&&{deviceId:{exact:id}}),echoCancellation:!raw,noiseSuppression:!raw,autoGainControl:!raw}};
@@ -404,10 +404,10 @@ async function start(){
   stopTest();$('micbox').open=false;
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){
     say(framed?micWhy():'這裡不能錄音。請用 Chrome 或 Safari 直接開啟這個網址（不要在 LINE 裡面開），而且網址要是 https。');return}
-  LS.set('lyb16_run','1');say('');paused=0;pauseUI();$('b-start').disabled=true;strokes=[];segs=[];switches=[];i0=ci;interim=null;t0=performance.now();
+  LS.set('lyb17_run','1');say('');paused=0;pauseUI();$('b-start').disabled=true;strokes=[];segs=[];switches=[];i0=ci;interim=null;t0=performance.now();
   startSR();
   try{mic=await navigator.mediaDevices.getUserMedia(micAsk());micInfo(mic);listMics()}
-  catch(e){srDead=true;try{sr&&sr.abort()}catch{}$('b-start').disabled=false;LS.set('lyb16_run','0');say(micWhy(e));return}
+  catch(e){srDead=true;try{sr&&sr.abort()}catch{}$('b-start').disabled=false;LS.set('lyb17_run','0');say(micWhy(e));return}
   meter(mic,'vu');
   rec=new MediaRecorder(mic,{audioBitsPerSecond:96e3});chunks=[]; /* 只錄聲音；影片在講完後另外製作 */
   rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);rec.onstop=finish;
@@ -465,7 +465,7 @@ function cancel(){
   clearTimeout(cancelArm);cancelArm=0;b.textContent='取消重錄';
   rec.onstop=null;try{rec.stop()}catch{}release();
   try{sr&&sr.abort()}catch{}sr=null;
-  paused=0;pauseUI();LS.set('lyb16_run','0');
+  paused=0;pauseUI();LS.set('lyb17_run','0');
   view(i0);say('已取消，剛才那段沒有保存。準備好再按「開始錄音」。');
 }
 $('b-pause').onclick=pause;$('b-cancel').onclick=cancel;
@@ -476,7 +476,7 @@ function timeline(){
   return all.filter((r,i)=>!(r.k==='img'&&all[i+1]&&all[i+1].k==='img'&&all[i+1].t-r.t<1500)).map(r=>({...r,text:''}));
 }
 async function finish(){
-  LS.set('lyb16_run','0');
+  LS.set('lyb17_run','0');
   await stopSR();
   if(interim&&interim.text){segs.push({t0:interim.t0,t1:dur,text:interim.text,snaps:interim.snaps})}
   interim=null;sr=null;
