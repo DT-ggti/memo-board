@@ -51,7 +51,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
 </head>
 <body>
 <main>
-<header><h1>留言板</h1><span>看圖說話，邊講邊圈　第 17 版</span></header>
+<header><h1>留言板</h1><span>看圖說話，邊講邊圈　第 18 版</span></header>
 
 <section id="s-pick">
   <div id="drop">
@@ -89,6 +89,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border-r
       <button id="b-undo">復原上一圈</button>
       <button id="b-pause">暫停</button>
       <button id="b-cancel">取消重錄</button>
+    </div>
+    <div class="row" id="zoombar" hidden>
+      <button id="b-zin" aria-label="放大">放大 ＋</button><button id="b-zout" aria-label="縮小">縮小 －</button><button id="b-zall">看全圖</button>
     </div>
     <div class="row" id="nav" hidden>
       <button id="b-prev">上一張圖</button><span id="pos">1 / 1</span><button id="b-next">下一張圖</button>
@@ -156,9 +159,9 @@ const MIMES=[...(safari?['video/mp4']:[]),'video/webm;codecs=vp9,opus','video/we
 const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 /* 自我保護：如果上次錄音到一半瀏覽器當掉，下次自動關掉可疑的功能（先關自動字幕，再不行改用 WebM） */
 const LS={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
-let level=+LS.get('lyb17_level')||0;
-if(LS.get('lyb17_run')==='1'){level=1;LS.set('lyb17_level',level);LS.set('lyb17_run','0')}
-addEventListener('pagehide',()=>LS.set('lyb17_run','0'));
+let level=+LS.get('lyb18_level')||0;
+if(LS.get('lyb18_run')==='1'){level=1;LS.set('lyb18_level',level);LS.set('lyb18_run','0')}
+addEventListener('pagehide',()=>LS.set('lyb18_run','0'));
 let framed=false;try{framed=self!==top}catch{framed=true}
 
 /* imgs：每張圖都先畫成同樣大小的畫面；ci：現在看的那張；i0：錄音開始時的那張；switches：錄音中換圖的時間點 */
@@ -179,11 +182,14 @@ function setMode(m){
   mode=m;['idle','rec','wait','render'].forEach(k=>$('bar-'+k).hidden=k!==m);
   $('micbox').hidden=m!=='idle';
   $('tip').hidden=m!=='idle'&&m!=='rec';
-  $('tip').textContent=m==='rec'?'錄音中。邊講邊在圖上圈出位置，點一下也會自動畫圈。'+(multi()?'講到別張圖時按「下一張圖」。':'')
-    :'按「開始錄音」後，邊講邊用手指或滑鼠在圖上圈出位置；點一下也會自動畫圈。'+(multi()?'錄音中可以換上一張、下一張圖。':'');
+  $('tip').textContent=m==='rec'?'錄音中。邊講邊在圖上圈出位置，點一下也會自動畫圈；兩指可以放大、移動畫面。'+(multi()?'講到別張圖時按「下一張圖」。':'')
+    :'按「開始錄音」後，邊講邊用手指或滑鼠在圖上圈出位置；點一下也會自動畫圈。'+(mobile?'兩指可以放大、移動畫面，影片也會跟著放大。':'滑鼠滾輪可以放大縮小，按住右鍵可以拖動畫面，影片也會跟著放大。')+(multi()?'錄音中可以換上一張、下一張圖。':'');
   nav();
 }
 function nav(){
+  $('zoombar').hidden=(mode!=='idle'&&mode!=='rec')||!imgs.length;
+  $('b-zall').disabled=$('b-zout').disabled=cv0.s<=1.001;$('b-zin').disabled=cv0.s>=7.99;
+  $('b-zin').hidden=$('b-zout').hidden=mobile;
   $('nav').hidden=!multi()||(mode!=='idle'&&mode!=='rec');
   $('pos').textContent=`${ci+1} / ${imgs.length}`;$('b-prev').disabled=ci<=0;$('b-next').disabled=ci>=imgs.length-1;
 }
@@ -196,7 +202,7 @@ function addImage(src,w,h){
   c.width=W;c.height=H;x.fillStyle='#000';x.fillRect(0,0,W,H);x.drawImage(src,(W-w*k)/2,(H-h*k)/2,w*k,h*k);
   imgs.push(c);
 }
-function view(i){ci=i0=clamp(i,0,imgs.length-1);strokes=[];segs=[];switches=[];interim=null;say('');setMode('idle');show('work');paint(ctx,0,false)}
+function view(i){ci=i0=clamp(i,0,imgs.length-1);strokes=[];segs=[];switches=[];cv0=full();views=[];interim=null;say('');setMode('idle');show('work');paint(ctx,0,false,false,null,cv0)}
 function loadFile(f){
   return new Promise(done=>{
     const im=new Image();
@@ -217,7 +223,7 @@ async function screenshot(){
   try{await v.play();await new Promise(r=>setTimeout(r,350));addImage(v,v.videoWidth,v.videoHeight);if(imgs.length)view(imgs.length-1)}
   finally{s.getTracks().forEach(t=>t.stop())}
 }
-function reset(){imgs=[];ci=i0=0;strokes=[];segs=[];switches=[];show('pick')}
+function reset(){imgs=[];ci=i0=0;strokes=[];segs=[];switches=[];cv0=full();views=[];show('pick')}
 const canAdd=()=>!$('s-pick').hidden||(!$('s-work').hidden&&mode==='idle');
 $('b-file').onclick=$('b-add').onclick=()=>$('f').click();
 $('f').onchange=e=>{loadFiles(e.target.files);e.target.value=''};
@@ -230,7 +236,7 @@ if(framed){const w=document.createElement('p');w.className='warn';w.textContent=
 if(level>0){
   const w=document.createElement('p'),b=document.createElement('button');w.className='warn';
   w.textContent='上次錄音時瀏覽器當掉了，這次先關掉「自動字幕」再試。';
-  b.textContent='恢復完整功能';b.onclick=()=>{LS.set('lyb17_level','0');location.reload()};
+  b.textContent='恢復完整功能';b.onclick=()=>{LS.set('lyb18_level','0');location.reload()};
   $('drop').append(w,b);
 }
 addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});
@@ -241,8 +247,8 @@ addEventListener('paste',e=>{if(!canAdd()||e.target.tagName==='TEXTAREA')return;
 /* ---------- 上一張、下一張 ---------- */
 function go(d){
   const i=clamp(ci+d,0,imgs.length-1);if(i===ci||(mode!=='idle'&&mode!=='rec'))return;
-  ci=i;cur=null;
-  if(mode==='rec')switches.push({t:now(),i});else{i0=i;paint(ctx,0,false)}
+  ci=i;cur=null;cv0=full();
+  if(mode==='rec'){switches.push({t:now(),i});pushView()}else{i0=i;paint(ctx,0,false,false,null,cv0)}
   nav();
 }
 $('b-prev').onclick=()=>go(-1);$('b-next').onclick=()=>go(1);
@@ -251,23 +257,39 @@ function imgAt(t){let i=i0;for(const s of switches)if(s.t<=t)i=s.i;return i}
 
 /* ---------- 畫面：圖 + 圈 + 字幕 ---------- */
 const subFs=()=>Math.round(Math.max(22,W/24));
-function paint(c,t,sub,isLive,only){
-  const k=only==null?imgAt(t):only;
-  c.drawImage(imgs[k],0,0);
+/* ---------- 放大與移動 ----------
+   畫面狀態 = 放大倍數 s ＋ 畫面中心 (cx,cy)，都用原圖座標。錄音中每次改變都記下時間，影片照著重現。 */
+const full=()=>({s:1,cx:W/2,cy:H/2});
+let cv0={s:1,cx:0,cy:0},views=[];
+function fix(v){const s=clamp(v.s,1,8),hw=W/2/s,hh=H/2/s;return{s,cx:clamp(v.cx,hw,W-hw),cy:clamp(v.cy,hh,H-hh)}}
+function pushView(){if(mode!=='rec')return;const l=views[views.length-1],t=now();if(l&&l.s===cv0.s&&l.cx===cv0.cx&&l.cy===cv0.cy)return;if(l&&t-l.t<1)views.pop();views.push({t,...cv0})}
+function viewAt(t){let v=null;for(const x of views)if(x.t<=t)v=x;return v||full()}
+function setView(v){cv0=fix(v);pushView();if(mode==='idle')paint(ctx,0,false,false,null,cv0);nav()}
+/* 以畫布上的一點為中心縮放 */
+function zoomAt(f,X,Y){const p=toImg(X,Y),s=clamp(cv0.s*f,1,8);setView({s,cx:p.x-(X-W/2)/s,cy:p.y-(Y-H/2)/s})}
+const toImg=(X,Y)=>({x:cv0.cx+(X-W/2)/cv0.s,y:cv0.cy+(Y-H/2)/cv0.s});
+function paint(c,t,sub,isLive,only,vw){
+  const k=only==null?imgAt(t):only,v=vw||viewAt(t),S=v.s;
+  const sw=W/S,sh=H/S;
+  c.drawImage(imgs[k],v.cx-sw/2,v.cy-sh/2,sw,sh,0,0,W,H);
+  const X=x=>W/2+S*(x-v.cx),Y=y=>H/2+S*(y-v.cy);
   const lw=Math.max(6,Math.round(W/110));
   const vis=strokes.filter(s=>s.im===k&&s.pts[0].t<=t&&!(s.gone!=null&&s.gone<=t));
   c.lineCap=c.lineJoin='round';
   for(const s of vis){
     const p=s.pts.filter(q=>q.t<=t);
-    c.beginPath();p.forEach((q,i)=>i?c.lineTo(q.x,q.y):c.moveTo(q.x,q.y));
-    if(p.length===1)c.lineTo(p[0].x+.1,p[0].y);
+    c.beginPath();p.forEach((q,i)=>i?c.lineTo(X(q.x),Y(q.y)):c.moveTo(X(q.x),Y(q.y)));
+    if(p.length===1)c.lineTo(X(p[0].x)+.1,Y(p[0].y));
     c.strokeStyle='#fff';c.lineWidth=lw+4;c.stroke();
     c.strokeStyle=RED;c.lineWidth=lw;c.stroke();
   }
   const r=Math.max(16,Math.round(Math.min(W,H)/42));
   c.font=`700 ${Math.round(r*1.25)}px ${FONT}`;c.textAlign='center';c.textBaseline='middle';
   for(const s of vis){
-    const q=s.pts[0],x=clamp(q.x,r+3,W-r-3),y=clamp(q.y,r+3,H-r-3);
+    /* 編號放在圈的左上外側，不蓋住圈；圈整個在畫面外（放大時）就不畫編號 */
+    const xs=s.pts.map(q=>X(q.x)),ys=s.pts.map(q=>Y(q.y)),bx0=Math.min(...xs),by0=Math.min(...ys),bx1=Math.max(...xs),by1=Math.max(...ys);
+    if(bx1<0||by1<0||bx0>W||by0>H)continue;
+    const x=clamp(bx0-r*.35,r+3,W-r-3),y=clamp(by0-r*.35,r+3,H-r-3);
     c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=RED;c.fill();c.lineWidth=3;c.strokeStyle='#fff';c.stroke();
     c.fillStyle='#fff';c.fillText(s.n,x,y+1);
   }
@@ -309,20 +331,55 @@ function caption(c,lines){
 }
 
 /* ---------- 畫圈 ---------- */
-function pt(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height,t:now()}}
+const cpos=e=>{const r=cv.getBoundingClientRect();return{X:(e.clientX-r.left)*W/r.width,Y:(e.clientY-r.top)*H/r.height}};
+function pt(e){const {X,Y}=cpos(e),p=toImg(X,Y);return{x:p.x,y:p.y,t:now()}}
+/* 一指畫圈；兩指放大、移動；滑鼠右鍵拖動畫面、滾輪縮放 */
+const fingers=new Map();let pinch=null,drag=null;
+const canAct=()=>mode==='idle'||mode==='rec';
+function pinchStart(){
+  const [a,b]=[...fingers.values()];
+  pinch={d:Math.hypot(a.X-b.X,a.Y-b.Y)||1,m:{X:(a.X+b.X)/2,Y:(a.Y+b.Y)/2},v:{...cv0}};
+}
+cv.oncontextmenu=e=>e.preventDefault();
 cv.onpointerdown=e=>{
-  if(mode==='idle'){say('先按「開始錄音」，再邊講邊圈。');return}
-  if(mode!=='rec')return;
-  if(paused){say('現在是暫停中，按「繼續」之後再圈。');return}
+  if(!canAct()||!imgs.length)return;
   e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch{}
-  cur={n:live().length+1,im:ci,pts:[pt(e)],gone:null};strokes.push(cur);
+  fingers.set(e.pointerId,cpos(e));
+  if(e.button===2||e.button===1){drag={...cpos(e),v:{...cv0}};return}
+  if(fingers.size===2){
+    /* 第二根手指放下：剛開始畫的那一筆是誤觸，拿掉 */
+    if(cur&&cur.pts.length<12&&now()-cur.pts[0].t<400)strokes.splice(strokes.indexOf(cur),1);
+    cur=null;pinchStart();return;
+  }
+  if(fingers.size>2)return;
+  if(mode==='idle'){say('先按「開始錄音」，再邊講邊圈。'+(mobile?'（兩指可以先放大看）':''));return}
+  if(paused){say('現在是暫停中，按「繼續」之後再圈；暫停中可以放大、移動畫面。');return}
+  cur={n:live().length+1,im:ci,z:cv0.s,pts:[pt(e)],gone:null};strokes.push(cur);
 };
-cv.onpointermove=e=>{if(cur&&mode==='rec')cur.pts.push(pt(e))};
-cv.onpointerup=cv.onpointercancel=()=>{if(!cur)return;tapToCircle(cur);cur=null};
+cv.onpointermove=e=>{
+  if(!fingers.has(e.pointerId))return;
+  fingers.set(e.pointerId,cpos(e));
+  if(drag){const q=cpos(e);setView({s:drag.v.s,cx:drag.v.cx-(q.X-drag.X)/drag.v.s,cy:drag.v.cy-(q.Y-drag.Y)/drag.v.s});return}
+  if(pinch&&fingers.size>=2){
+    const [a,b]=[...fingers.values()],d=Math.hypot(a.X-b.X,a.Y-b.Y),m={X:(a.X+b.X)/2,Y:(a.Y+b.Y)/2};
+    const v=pinch.v,s=clamp(v.s*d/pinch.d,1,8);
+    const px=v.cx+(pinch.m.X-W/2)/v.s,py=v.cy+(pinch.m.Y-H/2)/v.s;
+    setView({s,cx:px-(m.X-W/2)/s,cy:py-(m.Y-H/2)/s});return;
+  }
+  if(cur&&mode==='rec'&&!pinch)cur.pts.push(pt(e));
+};
+cv.onpointerup=cv.onpointercancel=e=>{
+  fingers.delete(e.pointerId);
+  if(drag){drag=null;return}
+  if(pinch){if(fingers.size<2)pinch=null;return}
+  if(!cur)return;tapToCircle(cur);cur=null;
+};
+cv.addEventListener('wheel',e=>{if(!canAct()||!imgs.length)return;e.preventDefault();const {X,Y}=cpos(e);zoomAt(Math.pow(1.0018,-e.deltaY),X,Y)},{passive:false});
+$('b-zin').onclick=()=>zoomAt(1.6,W/2,H/2);$('b-zout').onclick=()=>zoomAt(1/1.6,W/2,H/2);$('b-zall').onclick=()=>setView(full());
 function tapToCircle(s){
   const xs=s.pts.map(p=>p.x),ys=s.pts.map(p=>p.y),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
-  if(Math.max(x1-x0,y1-y0)>Math.max(W,H)*.03)return;
-  const cx=(x0+x1)/2,cy=(y0+y1)/2,R=Math.min(W,H)*.05,t=s.pts[0].t;
+  const z=s.z||1;if(Math.max(x1-x0,y1-y0)>Math.max(W,H)*.03/z)return;
+  const cx=(x0+x1)/2,cy=(y0+y1)/2,R=Math.min(W,H)*.05/z,t=s.pts[0].t;
   s.pts=Array.from({length:33},(_,i)=>({x:cx+R*Math.cos(i/32*6.2832-2.2),y:cy+R*Math.sin(i/32*6.2832-2.2),t:t+i*9}));
 }
 const lastHere=()=>[...strokes].reverse().find(s=>s.gone==null&&s.im===ci);
@@ -366,12 +423,12 @@ function micWhy(e){
 }
 /* ---------- 麥克風選擇與測試 ---------- */
 const micSel=$('mic-sel');let testing=null;
-$('raw').checked=LS.get('lyb17_raw')==='1';
-$('raw').onchange=()=>{LS.set('lyb17_raw',$('raw').checked?'1':'0');if(testing)stopTest()};
+$('raw').checked=LS.get('lyb18_raw')==='1';
+$('raw').onchange=()=>{LS.set('lyb18_raw',$('raw').checked?'1':'0');if(testing)stopTest()};
 async function listMics(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return;
   let ds=[];try{ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput')}catch{}
-  const want=LS.get('lyb17_mic')||'',named=ds.some(d=>d.label);
+  const want=LS.get('lyb18_mic')||'',named=ds.some(d=>d.label);
   micSel.textContent='';
   const add=(v,t)=>{const o=document.createElement('option');o.value=v;o.textContent=t;micSel.append(o)};
   add('','系統預設的麥克風');
@@ -379,7 +436,7 @@ async function listMics(){
   else add('?','（按「測試麥克風」允許後，才會列出所有麥克風的名稱）');
   micSel.value=[...micSel.options].some(o=>o.value===want)?want:'';
 }
-micSel.onchange=()=>{if(micSel.value==='?'){micSel.value='';return}LS.set('lyb17_mic',micSel.value);if(testing)stopTest()};
+micSel.onchange=()=>{if(micSel.value==='?'){micSel.value='';return}LS.set('lyb18_mic',micSel.value);if(testing)stopTest()};
 function micAsk(){
   const raw=$('raw').checked,id=micSel.value&&micSel.value!=='?'?micSel.value:'';
   return {audio:{...(id&&{deviceId:{exact:id}}),echoCancellation:!raw,noiseSuppression:!raw,autoGainControl:!raw}};
@@ -404,14 +461,14 @@ async function start(){
   stopTest();$('micbox').open=false;
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder){
     say(framed?micWhy():'這裡不能錄音。請用 Chrome 或 Safari 直接開啟這個網址（不要在 LINE 裡面開），而且網址要是 https。');return}
-  LS.set('lyb17_run','1');say('');paused=0;pauseUI();$('b-start').disabled=true;strokes=[];segs=[];switches=[];i0=ci;interim=null;t0=performance.now();
+  LS.set('lyb18_run','1');say('');paused=0;pauseUI();$('b-start').disabled=true;strokes=[];segs=[];switches=[];i0=ci;interim=null;t0=performance.now();
   startSR();
   try{mic=await navigator.mediaDevices.getUserMedia(micAsk());micInfo(mic);listMics()}
-  catch(e){srDead=true;try{sr&&sr.abort()}catch{}$('b-start').disabled=false;LS.set('lyb17_run','0');say(micWhy(e));return}
+  catch(e){srDead=true;try{sr&&sr.abort()}catch{}$('b-start').disabled=false;LS.set('lyb18_run','0');say(micWhy(e));return}
   meter(mic,'vu');
   rec=new MediaRecorder(mic,{audioBitsPerSecond:96e3});chunks=[]; /* 只錄聲音；影片在講完後另外製作 */
   rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);rec.onstop=finish;
-  rec.start(1000);t0=performance.now();segs=[];interim=null;setMode('rec');$('b-start').disabled=false;
+  rec.start(1000);t0=performance.now();segs=[];interim=null;views=[{t:0,...cv0}];setMode('rec');$('b-start').disabled=false;
   try{wake=await navigator.wakeLock.request('screen')}catch{}
   tick();
 }
@@ -430,7 +487,7 @@ function vu(){
 }
 function tick(){
   if(mode!=='rec')return;
-  const t=now();paint(ctx,t,true,true);vu();$('clock').textContent=fmt(t)+(paused?' 暫停':'');$('b-undo').disabled=!lastHere();
+  const t=now();pushView();paint(ctx,t,true,true,null,cv0);vu();$('clock').textContent=fmt(t)+(paused?' 暫停':'');$('b-undo').disabled=!lastHere();
   requestAnimationFrame(tick);
 }
 function release(){mic.getTracks().forEach(t=>t.stop());closeVu();vuAn=null;try{wake&&wake.release()}catch{}}
@@ -465,7 +522,7 @@ function cancel(){
   clearTimeout(cancelArm);cancelArm=0;b.textContent='取消重錄';
   rec.onstop=null;try{rec.stop()}catch{}release();
   try{sr&&sr.abort()}catch{}sr=null;
-  paused=0;pauseUI();LS.set('lyb17_run','0');
+  paused=0;pauseUI();LS.set('lyb18_run','0');
   view(i0);say('已取消，剛才那段沒有保存。準備好再按「開始錄音」。');
 }
 $('b-pause').onclick=pause;$('b-cancel').onclick=cancel;
@@ -476,7 +533,7 @@ function timeline(){
   return all.filter((r,i)=>!(r.k==='img'&&all[i+1]&&all[i+1].k==='img'&&all[i+1].t-r.t<1500)).map(r=>({...r,text:''}));
 }
 async function finish(){
-  LS.set('lyb17_run','0');
+  LS.set('lyb18_run','0');
   await stopSR();
   if(interim&&interim.text){segs.push({t0:interim.t0,t1:dur,text:interim.text,snaps:interim.snaps})}
   interim=null;sr=null;
@@ -581,7 +638,7 @@ function summary(){
   const top=used.length*H+(used.length-1)*gap;
   c.width=W;c.height=top+(lines.length?Math.round(lines.length*lh+pad*2):0);
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-  used.forEach((im,j)=>{x.save();x.translate(0,j*(H+gap));paint(x,Infinity,false,false,im);x.restore()});
+  used.forEach((im,j)=>{x.save();x.translate(0,j*(H+gap));paint(x,Infinity,false,false,im,{s:1,cx:W/2,cy:H/2});x.restore()});
   x.font=`${fs}px ${FONT}`;x.fillStyle='#111';x.textAlign='left';x.textBaseline='middle';
   lines.forEach((l,i)=>x.fillText(l,pad,top+pad+lh*(i+.5)));
   c.toBlob(b=>{sumBlob=b;const im=$('sum');if(im.src)URL.revokeObjectURL(im.src);im.src=URL.createObjectURL(b)},'image/jpeg',.9);
@@ -757,7 +814,7 @@ async function exportVideo(){
   if(cfg){try{blob=await fastExport(cfg,p=>bar.textContent=`製作影片中 ${Math.round(p*100)}%`)}catch(e){why='轉檔失敗：'+(e&&e.message||e)+'｜'+cfg.v.codec+' '+cfg.a.numberOfChannels+'聲道 '+cfg.a.bitrate;console.warn(e);blob=null}}
   if(!blob){try{blob=await slowExport((p,t)=>bar.textContent=`製作影片中 ${fmt(t||0)} / ${fmt(dur)}，請先停在這一頁`)}catch(e){console.warn(e)}}
   if(blob)outBlob=blob;
-  paint(ctx,Infinity,false);
+  cv0=full();paint(ctx,Infinity,false,false,null,cv0);
   return !!blob;
 }
 async function redo(){
